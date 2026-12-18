@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type {
   DashboardData,
+  DrillFocusRequest,
   ProgressStore,
   RepertoireStore,
   Settings,
@@ -20,6 +21,7 @@ import { formatLine, formatTimeAgo, getOpeningFamily } from '../chessUtils';
 import { computeOpeningMastery } from '../engine/sm2';
 import { openingLabel, useLanguage, useText } from '../i18n';
 import { OpeningCatalogPanel } from './OpeningCatalogPanel';
+import { RecentDeviationsPanel } from './RecentDeviationsPanel';
 
 interface DashboardViewProps {
   dashboard: DashboardData | null;
@@ -32,6 +34,7 @@ interface DashboardViewProps {
   onSync: () => void;
   onStartDrill: (color: SideColor) => void;
   onDrillOpening: (color: SideColor, openingFamily: string) => void;
+  onDrillFocus: (req: Omit<DrillFocusRequest, 'id'>) => void;
   onQuickAutoBuild: (color: SideColor) => void;
   onOpenInExplorer: (color: SideColor, line: string[]) => void;
   onRepertoireUpdated: (rep: RepertoireStore) => void;
@@ -63,6 +66,7 @@ export function DashboardView({
   onSync,
   onStartDrill,
   onDrillOpening,
+  onDrillFocus,
   onQuickAutoBuild,
   onOpenInExplorer,
   onRepertoireUpdated,
@@ -337,6 +341,15 @@ export function DashboardView({
           ))}
         </div>
       )}
+
+      {/* Where did you leave your repertoire? */}
+      <RecentDeviationsPanel
+        totalGamesCached={profile.totalGamesCached}
+        lastSyncedAt={profile.lastSyncedAt}
+        repertoire={repertoire}
+        onDrillFocus={onDrillFocus}
+        onOpenInExplorer={onOpenInExplorer}
+      />
 
       {/* Biggest leaks from real games */}
       <div className="card">

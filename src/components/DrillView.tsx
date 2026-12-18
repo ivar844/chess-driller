@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  DrillFocusRequest,
   DrillSpeed,
   Language,
   ProgressStore,
@@ -46,6 +47,7 @@ interface DrillViewProps {
   initialColor: SideColor;
   initialOpening?: string;
   initialPrefixLine?: string[] | null;
+  initialFocusRequest?: DrillFocusRequest | null;
   repertoire: RepertoireStore;
   progress: ProgressStore;
   settings: Settings | null;
@@ -116,6 +118,7 @@ export function DrillView({
   initialColor,
   initialOpening = 'ALL',
   initialPrefixLine = null,
+  initialFocusRequest = null,
   repertoire,
   progress,
   settings,
@@ -139,6 +142,7 @@ export function DrillView({
   const [openingFilter, setOpeningFilter] = useState<string>(initialOpening);
   const [variationFilter, setVariationFilter] = useState<string>('ALL');
   const [prefixLine, setPrefixLine] = useState<string[] | null>(initialPrefixLine);
+  const [focusRequest, setFocusRequest] = useState<DrillFocusRequest | null>(initialFocusRequest);
   const [muted, setMuted] = useState(false);
 
   const [currentCard, setCurrentCard] = useState<RepertoireEntry | null>(null);
@@ -180,6 +184,10 @@ export function DrillView({
     setPrefixLine(initialPrefixLine && initialPrefixLine.length > 0 ? initialPrefixLine : null);
   }, [initialPrefixLine]);
 
+  useEffect(() => {
+    setFocusRequest(initialFocusRequest ?? null);
+  }, [initialFocusRequest]);
+
   const clearTimer = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -198,10 +206,15 @@ export function DrillView({
     [entries, progress, color, masteryTarget, now],
   );
 
+  const isFocusedDrill = Boolean(focusRequest && focusRequest.posKeys.length > 0);
+  const effectiveSessionSize = isFocusedDrill
+    ? Math.max(1, focusRequest!.posKeys.length)
+    : sessionSize;
+
   const selectedFamilySummary = useMemo(() => {
-    if (openingFilter === 'ALL' || prefixLine) return null;
+    if (openingFilter === 'ALL' || prefixLine || isFocusedDrill) return null;
     return openingFamilies.find((f) => f.name === openingFilter) ?? null;
-  }, [openingFamilies, openingFilter, prefixLine]);
+  }, [openingFamilies, openingFilter, prefixLine, isFocusedDrill]);
 
   // Sub-variations inside the selected opening family
   const familyVariations = useMemo(() => {
@@ -219,6 +232,13 @@ export function DrillView({
 
   const filteredEntries = useMemo(() => {
     let list = entries;
+    if (focusRequest && focusRequest.posKeys.length > 0) {
+      const posSet = new Set(focusRequest.posKeys);
+      const order = new Map(focusRequest.posKeys.map((k, idx) => [k, idx]));
+      return list
+        .filter((e) => posSet.has(e.posKey))
+        .sort((a, b) => (order.get(a.posKey) ?? 0) - (order.get(b.posKey) ?? 0));
+    }
     if (prefixLine && prefixLine.length > 0) {
       list = list.filter((e) => {
         const full = [...e.line, e.moveSan];
@@ -231,7 +251,7 @@ export function DrillView({
       }
     }
     return list;
-  }, [entries, openingFilter, variationFilter, prefixLine]);
+  }, [entries, focusRequest, openingFilter, variationFilter, prefixLine]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -255,10 +275,13 @@ export function DrillView({
       const canAddNew = newSeenCountRef.current < maxNewPerSession;
       const eligible = filteredEntries.filter((entry) => {
         if (shownKeysRef.current.has(entry.posKey)) return false;
-        if (practice) return true;
+        if (practice || isFocusedDrill) return true;
         const p = progSnapshot[`${color}:${entry.posKey}`];
         return p ? p.dueAt <= now : canAddNew;
       });
+      if (isFocusedDrill) {
+        return eligible;
+      }
       const scored = eligible.map((entry) => {
         const p = progSnapshot[`${color}:${entry.posKey}`];
         const importance = entry.reachPct ? entry.reachPct * 4 : entry.weight * 2;
@@ -280,7 +303,7 @@ export function DrillView({
       scored.sort((a, b) => b.priority - a.priority);
       return scored.map((s) => s.entry);
     },
-    [filteredEntries, color, mode, maxNewPerSession],
+    [filteredEntries, color, mode, maxNewPerSession, isFocusedDrill],
   );
 
   // Setup a card on the board (either fresh or directly chained from previous board state!)
@@ -293,7 +316,7 @@ export function DrillView({
 
       const cardProg = progressRef.current[`${color}:${card.posKey}`];
       if (!practice && !cardProg) newSeenCountRef.current += 1;
-      const shouldLearnPreview = !practice && learnNewFirst && !fromMoveOne && !cardProg;
+      const shouldLearnPreview = !practice && !isFocusedDrill && learnNewFirst && !fromMoveOne && !cardProg;
 
       setIsLearnPreview(shouldLearnPreview);
 
@@ -312,10 +335,17 @@ export function DrillView({
       const oppMoveText = oppMove
         ? bilingual(`Andstæðingur lék ${oppMove}${oppShare}`, `Opponent played ${oppMove}${oppShare}`)
         : bilingual('Þinn upphafsleikur', 'Your first move');
-      const positionInfo = bilingual(
+      const playedInGame = focusRequest?.playedMoveByPosKey?.[card.posKey];
+      const basePositionInfo = bilingual(
         `${openingLabel(card.openingName, 'is')} · ${formatOppFrequency(card, getTranslator('is'))}`,
         `${openingLabel(card.openingName, 'en')} · ${formatOppFrequency(card, getTranslator('en'))}`,
       );
+      const positionInfo = playedInGame
+        ? bilingual(
+            `Í nýlegri skák lékst þú ${playedInGame} · ${basePositionInfo.is}`,
+            `In a recent game you played ${playedInGame} · ${basePositionInfo.en}`,
+          )
+        : basePositionInfo;
 
       const setCardFeedback = () => {
         if (shouldLearnPreview) {
@@ -429,12 +459,12 @@ export function DrillView({
 
       setCardFeedback();
     },
-    [fromMoveOne, color, muted, learnNewFirst, timing.chainDelayMs, timing.oppMoveDelayMs],
+    [fromMoveOne, color, muted, learnNewFirst, isFocusedDrill, focusRequest, timing.chainDelayMs, timing.oppMoveDelayMs],
   );
 
   const pickNextCard = useCallback(
     (practice: boolean) => {
-      const [next] = shownKeysRef.current.size < sessionSize
+      const [next] = shownKeysRef.current.size < effectiveSessionSize
         ? buildPriorityQueue(progressRef.current, practice)
         : [];
       if (!next) {
@@ -446,7 +476,7 @@ export function DrillView({
 
       loadCard(next, practice);
     },
-    [buildPriorityQueue, loadCard, sessionSize],
+    [buildPriorityQueue, loadCard, effectiveSessionSize],
   );
 
   const startFreshSession = useCallback(
@@ -467,7 +497,7 @@ export function DrillView({
   useEffect(() => {
     startFreshSession(false);
     return clearTimer;
-  }, [color, mode, filteredEntries, fromMoveOne]);
+  }, [color, mode, filteredEntries, fromMoveOne, focusRequest]);
 
   // Find a follow-up card in the repertoire if the user just played card.moveSan
   const findFollowUpCard = useCallback(
@@ -630,11 +660,13 @@ export function DrillView({
         ),
       });
 
-      const followUp = !fromMoveOne && shownKeysRef.current.size < sessionSize ? findFollowUpCard(currentCard) : null;
+      const followUp = !fromMoveOne && !isFocusedDrill && shownKeysRef.current.size < effectiveSessionSize ? findFollowUpCard(currentCard) : null;
       if (followUp) {
         loadCard(followUp, freePractice, chess);
       } else {
-        timerRef.current = window.setTimeout(() => pickNextCard(freePractice), timing.newCardDelayMs);
+        const willFinishFocused = isFocusedDrill && shownKeysRef.current.size >= effectiveSessionSize;
+        const nextDelay = willFinishFocused ? Math.max(timing.newCardDelayMs, 650) : timing.newCardDelayMs;
+        timerRef.current = window.setTimeout(() => pickNextCard(freePractice), nextDelay);
       }
       return;
     }
@@ -673,7 +705,7 @@ export function DrillView({
   const whiteCount = Object.keys(repertoire.white).length;
   const blackCount = Object.keys(repertoire.black).length;
   const positionsSeen = sessionStats.previewed + sessionStats.reviewed + sessionStats.skipped;
-  const sessionPct = Math.min(100, Math.round((positionsSeen / Math.max(1, sessionSize)) * 100));
+  const sessionPct = Math.min(100, Math.round((positionsSeen / Math.max(1, effectiveSessionSize)) * 100));
   const speedLabels: Record<DrillSpeed, string> = {
     instant: t('Strax', 'Instant'),
     quick: t('Mjög hratt', 'Very fast'),
@@ -705,6 +737,7 @@ export function DrillView({
                   setOpeningFilter('ALL');
                   setVariationFilter('ALL');
                   setPrefixLine(null);
+                  setFocusRequest(null);
                 }}
               >
                 ♔ {t('Hvítt', 'White')} · {whiteCount} {whiteCount === 1 ? t('staða', 'position') : t('stöður', 'positions')}
@@ -716,6 +749,7 @@ export function DrillView({
                   setOpeningFilter('ALL');
                   setVariationFilter('ALL');
                   setPrefixLine(null);
+                  setFocusRequest(null);
                 }}
               >
                 ♚ {t('Svart', 'Black')} · {blackCount} {blackCount === 1 ? t('staða', 'position') : t('stöður', 'positions')}
@@ -795,7 +829,19 @@ export function DrillView({
                 {t('Veldu byrjun:', 'Choose an opening:')}
               </span>
 
-              {prefixLine && prefixLine.length > 0 && (
+              {isFocusedDrill && focusRequest && (
+                <button
+                  className="opening-chip active"
+                  onClick={() => setFocusRequest(null)}
+                  title={t('Smelltu til að hreinsa skákasíu', 'Clear the game focus filter')}
+                >
+                  {focusRequest.label[language]}
+                  <span className="chip-count">({filteredEntries.length})</span>
+                  <X size={13} />
+                </button>
+              )}
+
+              {!isFocusedDrill && prefixLine && prefixLine.length > 0 && (
                 <button
                   className="opening-chip active"
                   onClick={() => setPrefixLine(null)}
@@ -808,8 +854,9 @@ export function DrillView({
               )}
 
               <button
-                className={`opening-chip ${!prefixLine && openingFilter === 'ALL' ? 'active' : ''}`}
+                className={`opening-chip ${!isFocusedDrill && !prefixLine && openingFilter === 'ALL' ? 'active' : ''}`}
                 onClick={() => {
+                  setFocusRequest(null);
                   setPrefixLine(null);
                   setOpeningFilter('ALL');
                   setVariationFilter('ALL');
@@ -821,8 +868,9 @@ export function DrillView({
               {openingFamilies.map((f) => (
                 <button
                   key={f.name}
-                  className={`opening-chip ${!prefixLine && openingFilter === f.name ? 'active' : ''}`}
+                  className={`opening-chip ${!isFocusedDrill && !prefixLine && openingFilter === f.name ? 'active' : ''}`}
                   onClick={() => {
+                    setFocusRequest(null);
                     setPrefixLine(null);
                     setOpeningFilter(f.name);
                     setVariationFilter('ALL');
@@ -858,7 +906,7 @@ export function DrillView({
               </div>
             )}
 
-            {!prefixLine && openingFilter !== 'ALL' && familyVariations.length > 1 && (
+            {!isFocusedDrill && !prefixLine && openingFilter !== 'ALL' && familyVariations.length > 1 && (
               <div className="opening-picker">
                 <span className="muted" style={{ fontSize: '0.78rem', marginRight: 2 }}>
                   {t('Afbrigði:', 'Variations:')}
@@ -915,20 +963,25 @@ export function DrillView({
             </div>
           )}
 
-          {!freePractice && positionsSeen >= sessionSize && (
+          {!freePractice && !isFocusedDrill && positionsSeen >= sessionSize && (
             <p className="muted">{t('Hámarksfjölda staða í lotunni var náð.', 'You reached the position limit for this session.')}</p>
           )}
-          {!freePractice && positionsSeen < sessionSize && dueCount === 0 && (
+          {!freePractice && !isFocusedDrill && positionsSeen < sessionSize && dueCount === 0 && (
             <p className="muted">{t('Engar fleiri stöður eru tilbúnar núna í þessari síu.', 'No more positions are ready now in this filter.')}</p>
           )}
-          {!freePractice && positionsSeen < sessionSize && dueCount > 0 && (
+          {!freePractice && !isFocusedDrill && positionsSeen < sessionSize && dueCount > 0 && (
             <p className="muted">
               {t('Fleiri stöður bíða næstu lotu. Sama staða kemur aðeins einu sinni í hverri lotu og hámark er á nýjum stöðum.',
                 'More positions are available for the next session. Each position appears at most once per session, and new positions are capped.')}
             </p>
           )}
+          {isFocusedDrill && (
+            <p className="muted">
+              {t('Þú kláraðir valdar stöður úr nýlegum skákum.', 'You completed the selected positions from your recent games.')}
+            </p>
+          )}
 
-          {dueCount === 0 && Number.isFinite(nextDue) && (
+          {!isFocusedDrill && dueCount === 0 && Number.isFinite(nextDue) && (
             <p>{t('Næsta staða tilbúin', 'Next position ready')} {formatRelativeDue(nextDue, language, now)}.</p>
           )}
 
@@ -939,14 +992,27 @@ export function DrillView({
           )}
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-            {dueCount > 0 && (
-              <button className="btn btn-primary" onClick={() => startFreshSession(false)}>
-                <Play size={15} /> {t('Byrja næstu lotu', 'Start next session')}
-              </button>
+            {isFocusedDrill ? (
+              <>
+                <button className="btn btn-primary" onClick={() => startFreshSession(false)}>
+                  <Play size={15} /> {t('Æfa aftur', 'Practise again')}
+                </button>
+                <button className="btn" onClick={() => setFocusRequest(null)}>
+                  {t('Æfa allar byrjanir', 'Practise all openings')}
+                </button>
+              </>
+            ) : (
+              <>
+                {dueCount > 0 && (
+                  <button className="btn btn-primary" onClick={() => startFreshSession(false)}>
+                    <Play size={15} /> {t('Byrja næstu lotu', 'Start next session')}
+                  </button>
+                )}
+                <button className="btn btn-blue" onClick={() => startFreshSession(true)}>
+                  <Flame size={15} /> {t('Frjáls æfing (án framvindu)', 'Free practice (doesn’t count towards mastery)')}
+                </button>
+              </>
             )}
-            <button className="btn btn-blue" onClick={() => startFreshSession(true)}>
-              <Flame size={15} /> {t('Frjáls æfing (án framvindu)', 'Free practice (doesn’t count towards mastery)')}
-            </button>
           </div>
         </div>
       ) : (
@@ -957,7 +1023,9 @@ export function DrillView({
               <div style={{ width: '100%', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
                   <span className="muted">
-                    {t('Búið í lotu', 'Done this session')} ({positionsSeen} / {t('hámark', 'max')} {sessionSize})
+                    {isFocusedDrill
+                      ? `${t('Búið í lotu', 'Done this session')} (${positionsSeen} / ${effectiveSessionSize})`
+                      : `${t('Búið í lotu', 'Done this session')} (${positionsSeen} / ${t('hámark', 'max')} ${sessionSize})`}
                   </span>
                   <span className="muted">
                     {t(`Markmið á hverja stöðu: ${masteryTarget}×`, `Target per position: ${masteryTarget}×`)}

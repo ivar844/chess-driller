@@ -236,3 +236,55 @@ export interface AutoBuildResult {
   skipped: number;
   totalInRepertoire: number;
 }
+
+export type GameDeviationKind =
+  | 'player_deviation'
+  | 'opponent_novelty'
+  | 'in_book'
+  | 'outside_repertoire';
+
+export interface GameDeviation {
+  gameId: string;
+  url: string;
+  source?: GameSource;
+  endTime: number;
+  timeClass: TimeClass;
+  color: SideColor;
+  result: GameResult;
+  myRating: number;
+  oppRating: number;
+  eco: string;
+  openingName: string;
+  kind: GameDeviationKind;
+  bookMovesMatched: number;
+  posKey?: string;
+  fen?: string;
+  line: string[];
+  ply?: number;
+  moveNumber?: number;
+  playedSan?: string;
+  expectedSan?: string;
+  expectedUci?: string;
+  isAltMove?: boolean;
+  oppMoveSan?: string;
+  repertoireOpeningName?: string;
+  repeatCount?: number;
+}
+
+export interface DeviationReport {
+  gamesScanned: number;
+  totalGamesAvailable: number;
+  playerDeviations: number;
+  opponentNovelties: number;
+  inBook: number;
+  outsideRepertoire: number;
+  items: GameDeviation[];
+}
+
+export interface DrillFocusRequest {
+  id: number;
+  color: SideColor;
+  posKeys: string[];
+  label: Record<Language, string>;
+  playedMoveByPosKey?: Record<string, string>;
+}

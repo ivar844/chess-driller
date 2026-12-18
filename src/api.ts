@@ -4,6 +4,7 @@ import type {
   AutoBuildResult,
   CardProgress,
   DashboardData,
+  DeviationReport,
   GamesCache,
   PositionAnalysis,
   PositionStats,
@@ -34,6 +35,7 @@ import {
   toPosKey,
   type GameTreeIndex,
 } from './engine/tree';
+import { buildDeviationReport } from './engine/deviations';
 import {
   analyzePosition,
   autoBuildRepertoire,
@@ -88,6 +90,12 @@ export const api = {
     const repertoire = loadRepertoire();
     const progress = loadProgress();
     return buildDashboardData(cache, index, repertoire, progress, settings.masteryTarget);
+  },
+
+  async getRecentDeviations(maxGames = 50): Promise<DeviationReport> {
+    const { cache } = await ensureIndex();
+    const repertoire = loadRepertoire();
+    return buildDeviationReport(cache.games, repertoire, maxGames);
   },
 
   async testLichessToken(token: string): Promise<{ ok: boolean; message: string }> {

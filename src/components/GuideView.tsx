@@ -116,6 +116,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               {t('Æfingatré: sjáðu fjölda vistaðra staða, hvað er tilbúið til rifjunar og hvað þú kannt.', 'Repertoire: see how many positions are saved, ready to review or mastered.')}
             </li>
             <li>
+              <strong>{t('Hvar fórstu út af laginu?:', 'Where did you leave your repertoire?:')}</strong>{' '}
+              {t('Ber nýlegar skákir saman við æfingatréð, sýnir hvar þú vékst frá línu og býður beina æfingu á stöðunni.', 'Compares recent games against your repertoire, highlights where you went off-book and lets you practise the exact position.')}
+            </li>
+            <li>
               <strong>
                 <TrendingDown size={13} style={{ color: 'var(--danger)', verticalAlign: '-2px' }} />{' '}
                 {t('Stærstu „lekarnir“:', 'Biggest weaknesses:')}

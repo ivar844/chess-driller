@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Compass, LayoutDashboard, Settings as SettingsIcon, Swords } from 'lucide-react';
 import type {
   DashboardData,
+  DrillFocusRequest,
   Language,
   ProgressStore,
   RepertoireStore,
@@ -42,6 +43,7 @@ export function App() {
   const [drillColor, setDrillColor] = useState<SideColor>('w');
   const [drillOpening, setDrillOpening] = useState<string>('ALL');
   const [drillPrefixLine, setDrillPrefixLine] = useState<string[] | null>(null);
+  const [drillFocusRequest, setDrillFocusRequest] = useState<DrillFocusRequest | null>(null);
   const [explorerColor, setExplorerColor] = useState<SideColor>('w');
   const [explorerLine, setExplorerLine] = useState<string[]>([]);
 
@@ -234,6 +236,7 @@ export function App() {
     setDrillColor(color);
     setDrillOpening('ALL');
     setDrillPrefixLine(null);
+    setDrillFocusRequest(null);
     setTab('drill');
   };
 
@@ -241,6 +244,7 @@ export function App() {
     setDrillColor(color);
     setDrillOpening(openingFamily);
     setDrillPrefixLine(null);
+    setDrillFocusRequest(null);
     setTab('drill');
   };
 
@@ -248,6 +252,15 @@ export function App() {
     setDrillColor(color);
     setDrillOpening('ALL');
     setDrillPrefixLine(line.length > 0 ? [...line] : null);
+    setDrillFocusRequest(null);
+    setTab('drill');
+  };
+
+  const drillFocusedPositions = (req: Omit<DrillFocusRequest, 'id'>) => {
+    setDrillColor(req.color);
+    setDrillOpening('ALL');
+    setDrillPrefixLine(null);
+    setDrillFocusRequest({ ...req, id: Date.now() });
     setTab('drill');
   };
 
@@ -378,6 +391,7 @@ export function App() {
                 onSync={handleSync}
                 onStartDrill={startDrill}
                 onDrillOpening={drillOpeningFamily}
+                onDrillFocus={drillFocusedPositions}
                 onQuickAutoBuild={handleQuickAutoBuild}
                 onOpenInExplorer={openInExplorer}
                 onRepertoireUpdated={(rep) => {
@@ -395,6 +409,7 @@ export function App() {
                 initialColor={drillColor}
                 initialOpening={drillOpening}
                 initialPrefixLine={drillPrefixLine}
+                initialFocusRequest={drillFocusRequest}
                 repertoire={repertoire}
                 progress={progress}
                 settings={settings}
