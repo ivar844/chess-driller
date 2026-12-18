@@ -4,6 +4,7 @@ import {
   Compass,
   Cpu,
   Download,
+  GitBranch,
   HelpCircle,
   LayoutDashboard,
   Lock,
@@ -12,6 +13,7 @@ import {
   Sparkles,
   Swords,
   TrendingDown,
+  Users,
   Zap,
 } from 'lucide-react';
 import { useText } from '../i18n';
@@ -30,8 +32,8 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
       {/* Hero */}
       <div className="card" style={{ padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ maxWidth: 740 }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <div style={{ maxWidth: 760 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
               <span className="tag tag-green">
                 <BookOpen size={12} /> {t('Leiðarvísir', 'Guide')}
               </span>
@@ -42,7 +44,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               {t('Hvernig virka Skákbyrjanir?', 'How does Opening Driller work?')}
             </h1>
             <p className="muted" style={{ margin: 0, fontSize: '0.94rem', lineHeight: 1.55 }}>
-              {t('Forritið greinir þínar eigin skákir frá Chess.com og Lichess, finnur algeng andsvör og veikar stöður og hjálpar þér að muna betri leiki með dreifðri endurtekningu.', 'Opening Driller analyses your Chess.com or Lichess games to find common replies and weak positions, then helps you remember better moves with spaced repetition.')}
+              {t(
+                'Forritið greinir þínar eigin skákir frá Chess.com og Lichess, hjálpar þér að smíða og æfa byrjanatré með endurtekningum (án tímabiða), finnur hvar þú fórst út af laginu og skannar heilar skákir með Stockfish í vafranum til að búa til taktíkþrautir úr þínum eigin mistökum.',
+                'Opening Driller analyses your Chess.com and Lichess games, helps you build and practise an opening repertoire with repetition-based review (no clock timers), spots where you left your repertoire, and scans complete games in your browser with Stockfish to build tactics puzzles from your real mistakes.',
+              )}
             </p>
           </div>
 
@@ -68,7 +73,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             <div className="step-num">1</div>
             <h3 className="guide-step-title">{t('Tengdu skákirnar þínar', 'Connect your games')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Sláðu inn opinbert notandanafn á Chess.com, Lichess eða báðum. Veldu tímaflokka og tímabil.', 'Enter your public Chess.com username, Lichess username or both, and choose the time controls and date range.')}
+              {t(
+                'Sláðu inn opinbert notandanafn á Chess.com, Lichess eða báðum og veldu tímaflokka og tímabil. Forritið sækir heilar skákir og greinir byrjanirnar þínar.',
+                'Enter your public Chess.com username, Lichess username or both, and choose the time controls and date range. The app fetches complete games and analyses your openings.',
+              )}
             </p>
           </div>
 
@@ -76,7 +84,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             <div className="step-num">2</div>
             <h3 className="guide-step-title">{t('Smíðaðu æfingatré', 'Build a repertoire')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Notaðu Sjálfvirka smíði til að fá hagnýt svör, eða veldu byrjun úr Byrjanasafni. Þú getur breytt einstökum leikjum hvenær sem er.', 'Use Auto-build to pick practical replies, or choose an opening from the catalogue. You can edit individual moves at any time.')}
+              {t(
+                'Notaðu Sjálfvirka smíði til að fá hagnýt svör úr skákunum þínum og samfélagstölfræði, eða bættu við vinsælum byrjunum úr Byrjanasafni. Þú getur breytt einstökum leikjum hvenær sem er.',
+                'Use Auto-build to pick practical replies from your games and community stats, or add popular openings from the Opening catalogue. You can edit individual moves at any time.',
+              )}
             </p>
           </div>
 
@@ -84,15 +95,21 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             <div className="step-num">3</div>
             <h3 className="guide-step-title">{t('Æfðu í stuttum lotum', 'Practise in short sessions')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Á Æfa svararðu á borðinu. Staða sem þú klikkar á kemur fljótt aftur eftir nokkrar stöður þar til þú nærð réttum endurtekningum í röð.', 'On Drill, play your reply on the board. Missed positions return after a few positions until you hit consecutive clean recalls.')}
+              {t(
+                'Á Æfa má sýna nýjar stöður fyrst með ör áður en þær eru prófaðar úr minni 2 stöðum síðar. Staða sem þú klikkar á kemur aftur eftir 3 stöður þar til þú nærð réttum svörum í röð — engin tímabið.',
+                'On Drill, new positions can be shown with an arrow first and tested from memory 2 positions later. Missed positions return after 3 positions until you hit consecutive clean recalls — no clock timers.',
+              )}
             </p>
           </div>
 
           <div className="guide-step-card">
             <div className="step-num">4</div>
-            <h3 className="guide-step-title">{t('Lagaðu „lekana“', 'Work on weak positions')}</h3>
+            <h3 className="guide-step-title">{t('Lagaðu frávik, leka og taktík', 'Fix deviations, leaks and tactics')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Á Yfirliti sérðu algengar stöður þar sem árangurinn er undir 47%. Opnaðu stöðu, skoðaðu tillögur og vistaðu betra svar til að æfa.', 'The Dashboard flags common positions where you score below 47%. Open a position, compare suggestions and save a better reply to practise.')}
+              {t(
+                'Sjáðu hvar þú fórst út af laginu í nýlegum skákum, skoðaðu veikar stöður (< 47%) á Yfirliti og skannaðu skákirnar á Taktík til að æfa misst tækifæri og varnartaktíkur.',
+                'See where you left your repertoire in recent games, review weak positions (< 47%) on the Dashboard, and scan your games on Tactics to drill missed wins and defensive moves.',
+              )}
             </p>
           </div>
         </div>
@@ -114,21 +131,35 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           </div>
           <ul className="guide-list">
             <li>
-              {t('Æfingatré: sjáðu fjölda vistaðra staða, hvað er tilbúið til rifjunar og hvað þú kannt.', 'Repertoire: see how many positions are saved, ready to review or mastered.')}
+              <strong>{t('Æfingatré og framvinda í byrjunum:', 'Repertoire and opening progress:')}</strong>{' '}
+              {t(
+                'Sjáðu fjölda vistaðra staða, hvað er tilbúið til upprifjunar, hvað er kunnað og framvindu og hittni fyrir hverja byrjun — með beinni leið í Byrjanasafn, Sjálfvirka smíði og Taktík.',
+                'See saved, ready and mastered positions along with per-opening mastery bars and accuracy, plus quick access to the Opening catalogue, Auto-build and Tactics.',
+              )}
             </li>
             <li>
               <strong>{t('Hvar fórstu út af laginu?:', 'Where did you leave your repertoire?:')}</strong>{' '}
-              {t('Ber nýlegar skákir saman við æfingatréð, sýnir hvar þú vékst frá línu og býður beina æfingu á stöðunni.', 'Compares recent games against your repertoire, highlights where you went off-book and lets you practise the exact position.')}
+              {t(
+                'Ber síðustu 20, 50 eða 100 skákir saman við æfingatréð, greinir á milli þinna frávika, nýrra leikja andstæðings og skáka í línu, og býður beina æfingu á stakri stöðu eða öllum frávikum.',
+                'Compares your last 20, 50 or 100 games against your repertoire, separates your deviations, uncovered opponent replies and in-book games, and lets you drill a single position or all deviations directly.',
+              )}
             </li>
             <li>
               <strong>
                 <TrendingDown size={13} style={{ color: 'var(--danger)', verticalAlign: '-2px' }} />{' '}
                 {t('Stærstu „lekarnir“:', 'Biggest weaknesses:')}
               </strong>{' '}
-              {t('Smelltu á stöðu til að skoða hana í Kanna og smíða.', 'Click a position to open it in Explore & build.')}
+              {t(
+                'Algengar stöður þar sem árangurinn er undir 47%. Smelltu á stöðu til að skoða hana í Kanna og smíða og vista betra svar.',
+                'Common positions where you score below 47%. Click a position to open it in Explore & build and save a better reply.',
+              )}
             </li>
             <li>
-              {t('Algengustu byrjanir: sjáðu hlutfall sigra, jafntefla og tapa og opnaðu æfingu beint.', 'Most common openings: view win, draw and loss rates and go straight to practice.')}
+              <strong>{t('Algengustu byrjanir:', 'Most common openings:')}</strong>{' '}
+              {t(
+                'Sjáðu hlutfall sigra, jafntefla og tapa með hvítu og svörtu og hoppaðu beint í Æfa eða Kanna.',
+                'View win, draw and loss rates for White and Black and jump straight to Drill or Explorer.',
+              )}
             </li>
           </ul>
         </div>
@@ -147,16 +178,32 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           </div>
           <ul className="guide-list">
             <li>
-              {t('Upprifjun, Algengustu og Erfiðustu raða stöðunum sem eru komnar á tíma. Frjáls æfing telur ekki í framvindu.', 'Review, Most common and Hardest change the order of ready positions. Free practice does not count towards mastery.')}
+              <strong>{t('Upprifjun, Algengustu og Erfiðustu:', 'Review, Most common and Hardest:')}</strong>{' '}
+              {t(
+                'Upprifjun tekur stöður sem eru ekki enn kunnaðar; Algengustu og Erfiðustu æfa allar vistaðar stöður (raðað eftir tíðni eða villum). Frjáls æfing breytir ekki framvindu.',
+                'Review focuses on positions not yet mastered; Most common and Hardest draw from all saved positions (sorted by frequency or lapses). Free practice does not change mastery progress.',
+              )}
             </li>
             <li>
-              {t('Æfðu allt æfingatréð, eina byrjun eða ákveðna grein.', 'Practise your repertoire, one opening or a specific branch.')}
+              <strong>{t('Læra nýjar fyrst og endurtekning:', 'Learn new positions first & retry queue:')}</strong>{' '}
+              {t(
+                'Nýjar stöður má fyrst sýna með blárri ör og prófa svo úr minni eftir 2 stöður. Villa eða hjálp núllstillir röðina og skilar stöðunni aftur eftir 3 stöður í sömu lotu.',
+                'New positions can be previewed with a blue arrow and tested from memory 2 positions later. A mistake or hint resets the streak and returns the position after 3 positions in the same session.',
+              )}
             </li>
             <li>
-              {t('Frá leik 1: spilaðu alla línuna frá upphafsstöðu.', 'From move 1: play the entire line from the starting position.')}
+              <strong>{t('Síur og hegðun:', 'Filters and options:')}</strong>{' '}
+              {t(
+                'Æfðu allt æfingatréð, eina byrjun, einstök afbrigði, ákveðna grein eða frávik úr nýlegum skákum. Veldu svarhraða andstæðings, „Frá leik 1“ og hvort sýna eigi réttan leik strax eftir villu.',
+                'Practise your full repertoire, one opening, specific variations, a branch from Explorer or recent-game deviations. Configure opponent reply speed, “From move 1” and instant reveal after a mistake.',
+              )}
             </li>
             <li>
-              {t('Vísbending merkir manninn; Sýna svar teiknar rétta leikinn. Þú getur líka valið að sjá rétta leikinn strax eftir villu.', 'Hint marks the piece; Show answer draws the right move. You can also choose to see the right move immediately after a mistake.')}
+              <strong>{t('Vísbending og Sýna svar:', 'Hint and Show answer:')}</strong>{' '}
+              {t(
+                'Vísbending merkir manninn; Sýna svar teiknar rétta leikinn. Smelltu á „Skoða eða breyta í Kanna“ til að skoða stöðuna nánar.',
+                'Hint marks the piece; Show answer draws the right move. Click “View or edit in Explorer” to inspect or change the saved reply.',
+              )}
             </li>
           </ul>
         </div>
@@ -175,13 +222,25 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           </div>
           <ul className="guide-list">
             <li>
-              {t('Skannaðu heilar skákir beint í vafranum með Stockfish WASM og Lichess-greiningum til að finna misstar taktíkur.', 'Scan complete games right in your browser with Stockfish WASM and Lichess evals to find missed tactics.')}
+              <strong>{t('Skönnun í vafranum:', 'In-browser scanning:')}</strong>{' '}
+              {t(
+                'Skannaðu heilar skákir staðbundið með Stockfish WASM og tiltækum Lichess-greiningum. Veldu tímabil (7 dagar til allra skáka) og leitardýpt (10, 12 eða 14), og stöðvaðu eða haltu áfram hvenær sem er.',
+                'Scan complete games locally with Stockfish WASM and available Lichess evals. Pick a date range (7 days to all games) and search depth (10, 12 or 14), and stop or resume anytime.',
+              )}
             </li>
             <li>
-              {t('Taktíkur flokkast sjálfkrafa eftir þema (mát, bakhliðarmát, gaffall, óvarinn maður, binding/spjót, afhjúpuð árás o.fl.).', 'Puzzles are tagged by motif (checkmate, back-rank mate, fork, hanging piece, pin/skewer, discovered attack, and more).')}
+              <strong>{t('Tegundir og þemu:', 'Types and motifs:')}</strong>{' '}
+              {t(
+                'Greinir á milli misstra tækifæra og varnartaktíka og merkir þemu sjálfkrafa (mát, bakhliðarmát, gaffall, óvarinn maður, binding/spjót, afhjúpuð árás, uppgerð o.fl.). Síaðu eftir stöðu (Óleystar / Með villu / Allar), tegund eða þema og veldu hvort þema sjáist fyrirfram.',
+                'Separates missed wins from defensive tactics and tags motifs automatically (checkmate, back-rank mate, fork, hanging piece, pin/skewer, discovered attack, promotion and more). Filter by status (Unsolved / Missed / All), type or motif, and optionally show the motif hint upfront.',
+              )}
             </li>
             <li>
-              {t('Taktík sem þú klikkar á kemur aftur eftir nokkrar þrautir þar til þú leysir hana án hjálpar — engin tímabið.', 'Missed tactics return after a few puzzles until you solve them cleanly — no clock timers.')}
+              <strong>{t('Fjöl-leikja þrautir án tímabiða:', 'Multi-move puzzles without timers:')}</strong>{' '}
+              {t(
+                'Andstæðingur svarar sjálfkrafa í lengri taktíkum. Þraut sem þú klikkar á eða notar hjálp við kemur aftur eftir 2 þrautir þar til hún leysist án hjálpar. Eftir lausn sérðu leikinn þinn úr skákinni, bestu línu og tengil á upprunalegu skákina.',
+                'Opponent replies play automatically in multi-move tactics. Missed or assisted puzzles return after 2 puzzles until solved cleanly. Once solved, you see what you played in the game, the best line and a link to the original game.',
+              )}
             </li>
           </ul>
         </div>
@@ -200,7 +259,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           </div>
           <ul className="guide-list">
             <li>
-              {t('Færðu menn á borðinu til að sjá algengustu leikina og tillögur Stockfish þegar Cloud Eval er í boði.', 'Play moves on the board to see the most common replies and Stockfish suggestions when Cloud Eval is available.')}
+              {t(
+                'Færðu menn á borðinu til að sjá tölfræði úr þínum skákum, algengustu leiki í Lichess samfélaginu og tillögur Stockfish þegar Cloud Eval er í boði.',
+                'Play moves on the board to see stats from your own games, the most common replies on Lichess, and Stockfish suggestions when Cloud Eval is available.',
+              )}
             </li>
             <li>
               <strong>{t('Örvalitir á borðinu:', 'Arrow colours:')}</strong>
@@ -220,12 +282,15 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               </div>
             </li>
             <li>
-              {t('Smíðaðu grein frá núverandi stöðu, veldu Æfa héðan til að æfa hana eða fluttu PGN inn og út.', 'Build a branch from the current position, choose Practise from here to review it, or import and export PGN.')}
+              {t(
+                'Opnaðu Byrjanasafn, keyrðu Sjálfvirka smíði fyrir allt tréð eða bara frá núverandi stöðu (veldu heimild andsvara, stíl, líkindamörk og dýpt), smelltu á „Æfa héðan“ eða fluttu PGN inn og út.',
+                'Open the Opening catalogue, run Auto-build for the whole tree or just from the current position (choosing opponent source, reply style, likelihood threshold and depth), click “Practise from here”, or import and export PGN.',
+              )}
             </li>
           </ul>
         </div>
 
-        <div className="card">
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
           <div className="card-header">
             <h3 className="card-title">
               <SettingsIcon size={17} style={{ color: 'var(--accent)' }} />
@@ -237,23 +302,59 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               </button>
             )}
           </div>
-          <ul className="guide-list">
-            <li>
-              <strong>
-                <Lock size={13} style={{ verticalAlign: '-2px' }} /> {t('Vistast í vafranum:', 'Stored in your browser:')}
-              </strong>{' '}
-              {t('Skákir, æfingatré og framvinda vistast í vafranum.', 'Your games, repertoire and progress are stored in the browser.')}
-            </li>
-            <li>
-              <strong>
-                <Download size={13} style={{ verticalAlign: '-2px' }} /> {t('Afritun milli tækja:', 'Backups across devices:')}
-              </strong>{' '}
-              {t('Sæktu JSON-afrit í Stillingum og hladdu því inn í öðru tæki.', 'Download a JSON backup in Settings and import it on another device.')}
-            </li>
-            <li>
-              {t('Í Stillingum velurðu rating-bil fyrir samfélagstölfræði, lotustærð og fjölda réttra rifjana til að staða teljist kunnuð.', 'In Settings, choose rating bands for community stats, session size and how many correct reviews count as mastery.')}
-            </li>
-          </ul>
+          <div className="grid-2">
+            <ul className="guide-list">
+              <li>
+                <strong>
+                  <Lock size={13} style={{ verticalAlign: '-2px' }} /> {t('Vistast í vafranum:', 'Stored in your browser:')}
+                </strong>{' '}
+                {t(
+                  'Skákir, æfingatré, taktíkur og framvinda vistast staðbundið í vafranum þínum — enginn aðgangur eða lykilorð þarf.',
+                  'Your games, repertoire, tactics and progress are stored locally in your browser — no account or password required.',
+                )}
+              </li>
+              <li>
+                <strong>
+                  <Download size={13} style={{ verticalAlign: '-2px' }} /> {t('Afritun milli tækja:', 'Backups across devices:')}
+                </strong>{' '}
+                {t(
+                  'Sæktu JSON-afrit í Stillingum (inniheldur stillingar, æfingatré og framvindu í byrjunum og taktík) og hladdu því inn í öðru tæki.',
+                  'Download a JSON backup in Settings (includes settings, repertoire, opening progress and tactics progress) and import it on another device.',
+                )}
+              </li>
+              <li>
+                {t(
+                  'Þú getur endurstillt æfingaframvindu sérstaklega án þess að missa æfingatréð, eða hreinsað allt æfingatréð ef þú vilt byrja upp á nýtt.',
+                  'You can reset practice progress without touching your repertoire, or clear the entire repertoire to start fresh.',
+                )}
+              </li>
+            </ul>
+            <ul className="guide-list">
+              <li>
+                <strong>{t('Æfingastillingar:', 'Practice settings:')}</strong>{' '}
+                {t(
+                  'Stilltu hversu oft rétt í röð telst kunnað (2×–30×, sjálfgefið 5×), svarhraða andstæðings, hámarksfjölda staða og nýrra staða í lotu, „Læra nýjar fyrst“, „Sýna réttan leik strax eftir villu“ og „Frá leik 1“.',
+                  'Configure consecutive clean recalls for mastery (2×–30×, default 5×), opponent reply speed, max positions and max new positions per session, “Learn new positions first”, “Show the right move immediately after a mistake” and “From move 1”.',
+                )}
+              </li>
+              <li>
+                <strong>{t('Skáksíður og samfélagstölfræði:', 'Accounts and community stats:')}</strong>{' '}
+                {t(
+                  'Tengdu Chess.com, Lichess eða bæði, veldu tímaflokka og tímabil, og stilltu rating-bil (1000–2000) fyrir samfélagstölfræði.',
+                  'Connect Chess.com, Lichess or both, pick time controls and date range, and choose rating bands (1000–2000) for community statistics.',
+                )}
+              </li>
+              <li>
+                <strong>
+                  <Users size={13} style={{ verticalAlign: '-2px' }} /> {t('Fleiri en einn notandi á sama tæki:', 'Multiple profiles on one device:')}
+                </strong>{' '}
+                {t(
+                  'Sjálfgefið er appið fyrir einn notanda, en í Stillingum má bæta við fleiri notendum (t.d. foreldri og barni). Hver fær sínar skákir, æfingatré, stillingar og framvindu og snöggt notendaval birtist sjálfkrafa í hausnum.',
+                  'The app stays single-user by default, but you can add extra profiles in Settings (e.g. parent and child). Each gets its own games, repertoire, settings and progress, and a quick profile switcher appears in the header automatically.',
+                )}
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -272,16 +373,46 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               <Cpu size={15} style={{ color: 'var(--blue)' }} /> {t('Hver er munurinn á „Hagnýtur“ og „Stockfish“?', 'What’s the difference between “Practical” and “Stockfish”?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Stockfish velur efsta vélleikinn. Hagnýtur leitar að traustum, eðlilegum leik sem er innan um 0,4 frá besta vélleik.', 'Stockfish picks the top engine move. Practical looks for a solid, natural move within about 0.4 of it.')}
+              {t(
+                'Stockfish velur efsta vélleikinn úr Cloud Eval. Hagnýtur leitar að traustum, eðlilegum leik sem er innan um 0,4 frá besta vélleik og hentar vel í raunverulegum skákum.',
+                'Stockfish picks the top engine move from Cloud Eval. Practical looks for a solid, natural move within about 0.4 of the top move that works well in real games.',
+              )}
             </p>
           </div>
 
           <div className="faq-item">
             <h4>
-              <Sparkles size={15} style={{ color: 'var(--accent)' }} /> {t('Hvernig virkar dreifð endurtekning?', 'How does spaced repetition work?')}
+              <Sparkles size={15} style={{ color: 'var(--accent)' }} /> {t('Hvernig virkar upprifjun og „kunnað“?', 'How do repetition reviews and mastery work?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Sama staða kemur mest einu sinni í lotu. Bilið er stutt fyrst og lengist eftir því sem þú manst stöðuna betur. Villa eða hjálp núllstillir röðina fyrir þá stöðu. Þú getur valið grunnbil, lengsta bil í lærdómi og bið eftir villu í Stillingum.', 'A position appears at most once per session. The gap starts short and grows as you recall it more reliably. A mistake or help resets the streak for that position. Set the starting gap, learning cap and wait after a mistake in Settings.')}
+              {t(
+                'Engar tímabiðir eru — æfingin keyrir á endurtekningum. Aðeins rétt svar í fyrstu tilraun án hjálpar telur til kunnáttu (sjálfgefið 5× í röð, stillanlegt í Stillingum). Villa eða hjálp núllstillir röðina og skilar stöðunni aftur eftir 3 stöður (2 þrautir í Taktík). Ný staða sýnd með ör kemur aftur úr minni eftir 2 stöður.',
+                'There are no clock timers — reviews run on repetitions. Only a clean first try without help counts toward mastery (default 5× in a row, configurable in Settings). A mistake or hint resets the streak and returns the position after 3 positions (2 puzzles in Tactics). New positions previewed with an arrow return from memory after 2 positions.',
+              )}
+            </p>
+          </div>
+
+          <div className="faq-item">
+            <h4>
+              <Zap size={15} style={{ color: 'var(--warn)' }} /> {t('Hvernig virkar Stockfish-skönnunin í Taktík?', 'How does Stockfish scanning in Tactics work?')}
+            </h4>
+            <p className="muted" style={{ margin: 0 }}>
+              {t(
+                'Stockfish WASM keyrir beint í vafranum þínum og nýtir Lichess-greiningar ef þær eru til staðar. Þú getur stöðvað hvenær sem er og haldið áfram síðar — skannaðar skákir vistast jafnóðum. Ef skákir voru sóttar í eldri útgáfu (aðeins 14 fyrstu leikirnir), smelltu einu sinni á „Sækja heilar skákir“.',
+                'Stockfish WASM runs locally in your browser and reuses Lichess evals when available. You can stop anytime and resume later — scanned games save as you go. If your games were synced on an older version (first 14 moves only), click “Sync full games” once to scan middlegames and endgames too.',
+              )}
+            </p>
+          </div>
+
+          <div className="faq-item">
+            <h4>
+              <GitBranch size={15} style={{ color: 'var(--warn)' }} /> {t('Hvað sýnir „Hvar fórstu út af laginu?“?', 'What does “Where did you leave your repertoire?” show?')}
+            </h4>
+            <p className="muted" style={{ margin: 0 }}>
+              {t(
+                'Spjaldið á Yfirliti ber nýlegar skákir saman við vistaða æfingatréð. Það greinir á milli stöðna þar sem þú vékst frá línu, þar sem andstæðingur lék óþekktu andsvari og skáka sem héldust í bók — með einum smelli í beina æfingu.',
+                'The Dashboard panel compares your recent games against your saved repertoire. It separates positions where you deviated from your line, where your opponent played an uncovered reply, and games that stayed in book — with one-click focused drilling.',
+              )}
             </p>
           </div>
 
@@ -290,7 +421,10 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               <RefreshCw size={15} style={{ color: 'var(--accent)' }} /> {t('Hvenær á ég að sækja nýjar skákir?', 'When should I sync new games?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Eftir að þú teflir nýjar skákir. Sæktu þær á Yfirliti til að uppfæra tölfræðina. Sjálfvirk smíði getur svo bætt við nýjum stöðum.', 'After you play new games. Sync them on the Dashboard to update statistics, then use Auto-build to add new positions.')}
+              {t(
+                'Eftir að þú teflir nýjar skákir. Sæktu þær á Yfirliti til að uppfæra tölfræði og frávik, bæta nýjum stöðum í tréð með Sjálfvirkri smíði og skanna nýju skákirnar á Taktík.',
+                'After you play new games. Sync them on the Dashboard to refresh stats and deviations, add new positions with Auto-build, and scan the new games on Tactics.',
+              )}
             </p>
           </div>
 
@@ -299,7 +433,22 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
               <Lock size={15} style={{ color: 'var(--warn)' }} /> {t('Þarf ég að gefa upp lykilorð?', 'Do I need to share a password?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Nei. Forritið sækir opinberar skákir og þarf bara opinbert Chess.com eða Lichess notandanafn.', 'No. The app fetches public games and only needs a public Chess.com or Lichess username.')}
+              {t(
+                'Nei. Forritið sækir opinberar skákir og þarf bara opinbert Chess.com eða Lichess notandanafn. Allar greiningar og æfingagögn vistast í vafranum þínum.',
+                'No. The app fetches public games and only needs a public Chess.com or Lichess username. All analysis and practice data stays in your browser.',
+              )}
+            </p>
+          </div>
+
+          <div className="faq-item" style={{ gridColumn: '1 / -1' }}>
+            <h4>
+              <Users size={15} style={{ color: 'var(--accent)' }} /> {t('Getum við verið fleiri en einn notandi á sama tæki?', 'Can more than one person share this device?')}
+            </h4>
+            <p className="muted" style={{ margin: 0 }}>
+              {t(
+                'Já. Farðu í Stillingar → Notendur á þessu tæki og smelltu á „Bæta við notanda“. Hver notandi heldur sinni eigin framvindu, æfingatré, skákum og stillingum — og nýr notandi getur líka byrjað án Chess.com eða Lichess reiknings og valið byrjanir beint úr Byrjanasafni. Um leið og fleiri en einn notandi eru skráðir birtist notendaval efst í hausnum til að skipta á einum smelli.',
+                'Yes. Go to Settings → Profiles on this device and click “Add profile”. Each profile keeps its own progress, repertoire, games and settings — and a new profile can also start without a Chess.com or Lichess account by picking openings from the Opening catalogue. Once 2 or more profiles exist, a quick switcher appears in the top bar for one-click switching.',
+              )}
             </p>
           </div>
         </div>
@@ -326,6 +475,9 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             </button>
             <button className="btn btn-primary" onClick={() => onNavigate('drill')}>
               <Swords size={15} /> {t('Byrja æfingu', 'Start practice')}
+            </button>
+            <button className="btn" onClick={() => onNavigate('tactics')}>
+              <Zap size={15} style={{ color: 'var(--warn)' }} /> {t('Taktík', 'Tactics')}
             </button>
             <button className="btn btn-blue" onClick={() => onNavigate('explorer')}>
               <Compass size={15} /> {t('Kanna og smíða', 'Explore & build')}

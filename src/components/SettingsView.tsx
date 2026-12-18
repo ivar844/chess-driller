@@ -1,23 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Download,
   ExternalLink,
+  Pencil,
   RefreshCw,
   Save,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
+  X,
   XCircle,
 } from 'lucide-react';
-import type { DrillSpeed, Settings, TimeClass } from '../../shared/types';
+import type { DrillSpeed, Settings, TimeClass, UserProfile } from '../../shared/types';
 import { api } from '../api';
-import { DEFAULT_SETTINGS, type BackupPayload } from '../engine/storage';
+import {
+  DEFAULT_SETTINGS,
+  PROFILE_COLORS,
+  PROFILE_ICONS,
+  type BackupPayload,
+} from '../engine/storage';
 import { getTranslator, useText } from '../i18n';
 
 interface SettingsViewProps {
   settings: Settings | null;
+  profiles: UserProfile[];
+  activeProfile: UserProfile;
+  busySwitching?: boolean;
   explorerProxyActive?: boolean;
   onSettingsSaved: (s: Settings) => void;
+  onSwitchProfile: (profileId: string) => void;
+  onCreateProfile: (
+    input: { name: string; icon?: string; color?: string },
+    renameCurrentTo?: string,
+  ) => void;
+  onUpdateProfile: (
+    profileId: string,
+    patch: Partial<Pick<UserProfile, 'name' | 'icon' | 'color'>>,
+  ) => void;
+  onDeleteProfile: (profileId: string) => void;
   onSync: () => void;
   onBackupImported: () => Promise<void>;
   onResetProgress: () => void;
@@ -36,8 +59,15 @@ const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string; hint: string }> = 
 
 export function SettingsView({
   settings,
+  profiles,
+  activeProfile,
+  busySwitching = false,
   explorerProxyActive = false,
   onSettingsSaved,
+  onSwitchProfile,
+  onCreateProfile,
+  onUpdateProfile,
+  onDeleteProfile,
   onSync,
   onBackupImported,
   onResetProgress,
@@ -51,13 +81,83 @@ export function SettingsView({
   const [tokenResult, setTokenResult] = useState<{ ok: boolean; message: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  // Local state for profile add/edit UI
+  const [addingProfile, setAddingProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [currentRenameDraft, setCurrentRenameDraft] = useState('');
+  const [newProfileIcon, setNewProfileIcon] = useState<string>(PROFILE_ICONS[1]);
+  const [newProfileColor, setNewProfileColor] = useState<string>(PROFILE_COLORS[1]);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editIcon, setEditIcon] = useState<string>(PROFILE_ICONS[0]);
+  const [editColor, setEditColor] = useState<string>(PROFILE_COLORS[0]);
+
+  const openAddProfile = () => {
+    const usedColors = new Set(profiles.map((p) => p.color));
+    const usedIcons = new Set(profiles.map((p) => p.icon));
+    setNewProfileColor(
+      PROFILE_COLORS.find((c) => !usedColors.has(c)) ??
+        PROFILE_COLORS[profiles.length % PROFILE_COLORS.length],
+    );
+    setNewProfileIcon(
+      PROFILE_ICONS.find((ic) => !usedIcons.has(ic)) ??
+        PROFILE_ICONS[profiles.length % PROFILE_ICONS.length],
+    );
+    setNewProfileName('');
+    setCurrentRenameDraft(activeProfile.name);
+    setEditingProfileId(null);
+    setAddingProfile(true);
+  };
+
+  const handleAddProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newProfileName.trim();
+    if (!trimmed) return;
+    const renameCurrent =
+      profiles.length === 1 &&
+      currentRenameDraft.trim() &&
+      currentRenameDraft.trim() !== activeProfile.name
+        ? currentRenameDraft.trim()
+        : undefined;
+    onCreateProfile(
+      { name: trimmed, icon: newProfileIcon, color: newProfileColor },
+      renameCurrent,
+    );
+    setAddingProfile(false);
+    setNewProfileName('');
+  };
+
+  const startEditProfile = (profile: UserProfile) => {
+    setAddingProfile(false);
+    setEditingProfileId(profile.id);
+    setEditName(profile.name);
+    setEditIcon(profile.icon);
+    setEditColor(profile.color);
+  };
+
+  const handleSaveEditProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProfileId || !editName.trim()) return;
+    onUpdateProfile(editingProfileId, {
+      name: editName.trim(),
+      icon: editIcon,
+      color: editColor,
+    });
+    setEditingProfileId(null);
+  };
+
   const handleDownloadBackup = () => {
     const payload = api.exportBackup();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `skakbyrjanir-${form?.username || 'afrit'}.json`;
+    const rawSlug = (profiles.length > 1 ? activeProfile.name : form?.username || activeProfile.name)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9áðéíóúýþæö_-]+/gi, '-')
+      .replace(/^-+|-+$/g, '');
+    a.download = `skakbyrjanir-${rawSlug || 'afrit'}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify(t('Afrit sótt!', 'Backup downloaded!'));
@@ -392,6 +492,236 @@ export function SettingsView({
         <button className="btn btn-blue" onClick={async () => { await handleSave(); onSync(); }}>
           <RefreshCw size={16} /> {t('Vista og samstilla skákir', 'Save and sync games')}
         </button>
+      </div>
+
+      {/* Profiles on this device (single-user friendly by default) */}
+      <div className="card" id="profiles-section">
+        <div className="card-header" style={{ flexWrap: 'wrap' }}>
+          <h3 className="card-title">
+            <Users size={17} /> {t('Notendur á þessu tæki', 'Profiles on this device')}
+          </h3>
+          {!addingProfile && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busySwitching}
+              onClick={openAddProfile}
+            >
+              <UserPlus size={14} /> {t('Bæta við notanda', 'Add profile')}
+            </button>
+          )}
+        </div>
+
+        <p className="muted" style={{ marginTop: 0 }}>
+          {profiles.length === 1
+            ? t(
+                'Notaðu sama tæki fyrir fleiri en einn spilara. Hver notandi fær sínar eigin skákir, æfingatré, stillingar og framvindu — og notendaval birtist í hausnum um leið og fleiri en einn notandi eru skráðir.',
+                'Share this device between more than one player. Each profile gets its own games, repertoire, settings and progress — and a quick switcher appears in the header once you add another profile.',
+              )
+            : t(
+                'Hver notandi á þessu tæki er með sitt eigið æfingatré, skákir og framvindu. Þú getur skipt á milli hér eða í hausnum.',
+                'Each profile on this device has its own repertoire, games and progress. Switch here or from the top bar.',
+              )}
+        </p>
+
+        {profiles.length > 1 && (
+          <div className="profile-list">
+            {profiles.map((profile) => {
+              const isActive = profile.id === activeProfile.id;
+              const isEditing = editingProfileId === profile.id;
+
+              if (isEditing) {
+                return (
+                  <form
+                    key={profile.id}
+                    className="profile-row editing"
+                    onSubmit={handleSaveEditProfile}
+                  >
+                    <div className="profile-edit-fields">
+                      <input
+                        className="input"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        maxLength={32}
+                        autoFocus
+                      />
+                      <div className="profile-picker-row">
+                        {PROFILE_ICONS.map((ic) => (
+                          <button
+                            key={ic}
+                            type="button"
+                            className={`profile-icon-opt ${editIcon === ic ? 'selected' : ''}`}
+                            onClick={() => setEditIcon(ic)}
+                          >
+                            {ic}
+                          </button>
+                        ))}
+                        <span className="profile-picker-sep" />
+                        {PROFILE_COLORS.map((col) => (
+                          <button
+                            key={col}
+                            type="button"
+                            className={`profile-color-opt ${editColor === col ? 'selected' : ''}`}
+                            style={{ background: col }}
+                            onClick={() => setEditColor(col)}
+                            aria-label={col}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="profile-row-actions">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={!editName.trim()}
+                      >
+                        <Check size={14} /> {t('Vista', 'Save')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setEditingProfileId(null)}
+                      >
+                        <X size={14} /> {t('Hætta við', 'Cancel')}
+                      </button>
+                    </div>
+                  </form>
+                );
+              }
+
+              return (
+                <div key={profile.id} className={`profile-row ${isActive ? 'active' : ''}`}>
+                  <div className="profile-row-info">
+                    <span
+                      className="profile-avatar profile-avatar-lg"
+                      style={{
+                        background: `${profile.color}24`,
+                        borderColor: `${profile.color}88`,
+                        color: profile.color,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {profile.icon}
+                    </span>
+                    <strong className="profile-row-name">{profile.name}</strong>
+                    {isActive && (
+                      <span className="tag tag-green">{t('Virkur', 'Active')}</span>
+                    )}
+                  </div>
+                  <div className="profile-row-actions">
+                    {!isActive && (
+                      <button
+                        type="button"
+                        className="btn btn-blue btn-sm"
+                        disabled={busySwitching}
+                        onClick={() => onSwitchProfile(profile.id)}
+                      >
+                        {t('Skipta', 'Switch')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => startEditProfile(profile)}
+                      title={t('Breyta nafni eða tákni', 'Edit name or icon')}
+                    >
+                      <Pencil size={13} /> {t('Breyta', 'Edit')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={busySwitching}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t(
+                              `Eyða notandanum „${profile.name}“? Allar skákir, æfingatré og framvinda þessa notanda verða fjarlægð af þessu tæki.`,
+                              `Delete profile “${profile.name}”? All games, repertoire and progress for this profile will be removed from this device.`,
+                            ),
+                          )
+                        ) {
+                          onDeleteProfile(profile.id);
+                        }
+                      }}
+                      title={t('Eyða notanda', 'Delete profile')}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {addingProfile && (
+          <form className="profile-add-form" onSubmit={handleAddProfileSubmit}>
+            {profiles.length === 1 && (
+              <div className="form-field">
+                <label>{t('Nafn þitt (núverandi notandi)', 'Your name (current profile)')}</label>
+                <input
+                  className="input"
+                  value={currentRenameDraft}
+                  onChange={(e) => setCurrentRenameDraft(e.target.value)}
+                  maxLength={32}
+                />
+              </div>
+            )}
+
+            <div className="form-field">
+              <label>{t('Nafn nýs notanda', 'New profile name')}</label>
+              <input
+                className="input"
+                placeholder={t('t.d. Jón, Strákurinn...', 'e.g. Alex, Sam...')}
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                maxLength={32}
+                autoFocus
+              />
+            </div>
+
+            <div className="profile-picker-row" style={{ marginBottom: 14 }}>
+              {PROFILE_ICONS.map((ic) => (
+                <button
+                  key={ic}
+                  type="button"
+                  className={`profile-icon-opt ${newProfileIcon === ic ? 'selected' : ''}`}
+                  onClick={() => setNewProfileIcon(ic)}
+                >
+                  {ic}
+                </button>
+              ))}
+              <span className="profile-picker-sep" />
+              {PROFILE_COLORS.map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  className={`profile-color-opt ${newProfileColor === col ? 'selected' : ''}`}
+                  style={{ background: col }}
+                  onClick={() => setNewProfileColor(col)}
+                  aria-label={col}
+                />
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={!newProfileName.trim() || busySwitching}
+              >
+                <UserPlus size={14} /> {t('Búa til og skipta yfir', 'Create and switch')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setAddingProfile(false)}
+              >
+                {t('Hætta við', 'Cancel')}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       <div className="card">

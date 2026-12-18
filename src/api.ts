@@ -17,10 +17,16 @@ import type {
   TacticProgress,
   TacticProgressStore,
   TacticsStore,
+  UserProfile,
 } from '../shared/types';
 import {
   createBackupPayload,
+  createProfile as createStoredProfile,
+  deleteProfile as deleteStoredProfile,
+  getActiveProfile,
+  getActiveProfileId,
   loadGamesCache,
+  loadProfiles,
   loadProgress,
   loadRepertoire,
   loadSettings,
@@ -33,6 +39,8 @@ import {
   saveSettings,
   saveTacticProgress,
   saveTacticsStore,
+  setActiveProfileId,
+  updateProfile as updateStoredProfile,
   type BackupPayload,
 } from './engine/storage';
 import { syncAllGames } from './engine/sync';
@@ -60,6 +68,11 @@ import { getTranslator } from './i18n';
 let gamesCacheMem: GamesCache | null = null;
 let gameIndexMem: GameTreeIndex | null = null;
 
+function invalidateMemoryCache(): void {
+  gamesCacheMem = null;
+  gameIndexMem = null;
+}
+
 async function ensureIndex(): Promise<{ cache: GamesCache; index: GameTreeIndex }> {
   if (!gamesCacheMem) {
     gamesCacheMem = await loadGamesCache();
@@ -71,6 +84,71 @@ async function ensureIndex(): Promise<{ cache: GamesCache; index: GameTreeIndex 
 }
 
 export const api = {
+  getProfiles(): {
+    profiles: UserProfile[];
+    activeProfileId: string;
+    activeProfile: UserProfile;
+  } {
+    const profiles = loadProfiles();
+    const activeProfileId = getActiveProfileId();
+    const activeProfile = getActiveProfile();
+    return { profiles, activeProfileId, activeProfile };
+  },
+
+  switchProfile(profileId: string): {
+    profiles: UserProfile[];
+    activeProfileId: string;
+    activeProfile: UserProfile;
+  } {
+    const activeProfile = setActiveProfileId(profileId);
+    invalidateMemoryCache();
+    return {
+      profiles: loadProfiles(),
+      activeProfileId: activeProfile.id,
+      activeProfile,
+    };
+  },
+
+  createProfile(input: {
+    name: string;
+    icon?: string;
+    color?: string;
+  }): {
+    profile: UserProfile;
+    profiles: UserProfile[];
+    activeProfileId: string;
+  } {
+    const res = createStoredProfile(input);
+    invalidateMemoryCache();
+    return res;
+  },
+
+  updateProfile(
+    profileId: string,
+    patch: Partial<Pick<UserProfile, 'name' | 'icon' | 'color'>>,
+  ): {
+    profile: UserProfile;
+    profiles: UserProfile[];
+  } {
+    return updateStoredProfile(profileId, patch);
+  },
+
+  async deleteProfile(profileId: string): Promise<{
+    profiles: UserProfile[];
+    activeProfileId: string;
+    activeProfile: UserProfile;
+  }> {
+    const prevActive = getActiveProfileId();
+    const res = await deleteStoredProfile(profileId);
+    if (prevActive === profileId || res.activeProfileId !== prevActive) {
+      invalidateMemoryCache();
+    }
+    return {
+      ...res,
+      activeProfile: getActiveProfile(),
+    };
+  },
+
   async getSettings(): Promise<Settings> {
     return loadSettings();
   },

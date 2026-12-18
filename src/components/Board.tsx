@@ -36,7 +36,8 @@ export function Board({
   onMoveRef.current = onMove;
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
     const config: Config = {
       fen,
       orientation,
@@ -60,9 +61,20 @@ export function Board({
         autoShapes: shapes ?? [],
       },
     };
-    const cg = Chessground(containerRef.current, config);
+    const cg = Chessground(container, config);
     apiRef.current = cg;
+
+    // Clear Chessground's cached bounding rect before pointer/touch handling
+    // so vertical layout shifts above the board never leave hit-testing stale.
+    const refreshBounds = () => {
+      apiRef.current?.state.dom.bounds.clear();
+    };
+    container.addEventListener('mousedown', refreshBounds, true);
+    container.addEventListener('touchstart', refreshBounds, { capture: true, passive: true });
+
     return () => {
+      container.removeEventListener('mousedown', refreshBounds, true);
+      container.removeEventListener('touchstart', refreshBounds, true);
       cg.destroy();
       apiRef.current = null;
     };
@@ -70,6 +82,7 @@ export function Board({
 
   useEffect(() => {
     if (!apiRef.current) return;
+    apiRef.current.state.dom.bounds.clear();
     apiRef.current.set({
       fen,
       orientation,

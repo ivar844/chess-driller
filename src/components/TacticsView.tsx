@@ -516,15 +516,19 @@ export function TacticsView({
 
         const oppUci = currentPuzzle.solutionUci[nextOppIdx];
         timerRef.current = window.setTimeout(() => {
-          const oppMv = chess.move({
-            from: oppUci.slice(0, 2) as Square,
-            to: oppUci.slice(2, 4) as Square,
-            promotion: (oppUci[4] as PieceSymbol | undefined) ?? undefined,
-          });
-          setFen(chess.fen());
-          if (oppMv) {
-            setLastMove([oppMv.from as Key, oppMv.to as Key]);
-            playTone('move', muted);
+          try {
+            const oppMv = chess.move({
+              from: oppUci.slice(0, 2) as Square,
+              to: oppUci.slice(2, 4) as Square,
+              promotion: (oppUci[4] as PieceSymbol | undefined) ?? undefined,
+            });
+            setFen(chess.fen());
+            if (oppMv) {
+              setLastMove([oppMv.from as Key, oppMv.to as Key]);
+              playTone('move', muted);
+            }
+          } catch {
+            // Keep board interactive even if opponent reply fails to apply
           }
           setShapes([]);
           setSolutionStep(nextOppIdx + 1);

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Lock, RefreshCw, Sparkles, Upload } from 'lucide-react';
-import type { TimeClass } from '../../shared/types';
+import { ArrowRight, BookOpen, BookPlus, Lock, RefreshCw, Sparkles, Upload } from 'lucide-react';
+import type { TimeClass, UserProfile } from '../../shared/types';
 import type { BackupPayload } from '../engine/storage';
 import { useText } from '../i18n';
 
 type PlatformChoice = 'chesscom' | 'lichess' | 'both';
 
 interface WelcomeScreenProps {
+  activeProfile?: UserProfile;
+  showProfileBadge?: boolean;
   onSetupComplete: (opts: {
     username: string;
     lichessUsername: string;
@@ -14,6 +16,7 @@ interface WelcomeScreenProps {
     monthsToFetch: number;
     autoBuild: boolean;
   }) => Promise<void>;
+  onSkipSetup?: () => Promise<void>;
   onImportBackup: (payload: BackupPayload) => Promise<void>;
   onOpenGuide: () => void;
   statusText: string | null;
@@ -33,7 +36,10 @@ const TIME_CLASS_OPTIONS: Array<{
 ];
 
 export function WelcomeScreen({
+  activeProfile,
+  showProfileBadge = false,
   onSetupComplete,
+  onSkipSetup,
   onImportBackup,
   onOpenGuide,
   statusText,
@@ -120,6 +126,26 @@ export function WelcomeScreen({
   return (
     <div className="welcome-grid">
       <div className="card" style={{ padding: 28 }}>
+        {showProfileBadge && activeProfile && (
+          <div className="welcome-profile-banner">
+            <span
+              className="profile-avatar"
+              style={{
+                background: `${activeProfile.color}24`,
+                borderColor: `${activeProfile.color}88`,
+                color: activeProfile.color,
+              }}
+              aria-hidden="true"
+            >
+              {activeProfile.icon}
+            </span>
+            <span>
+              {t('Uppsetning fyrir', 'Setting up profile for')}{' '}
+              <strong>{activeProfile.name}</strong>
+            </span>
+          </div>
+        )}
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <div className="brand-icon" style={{ width: 42, height: 42, fontSize: '1.5rem' }}>
             ♞
@@ -272,6 +298,19 @@ export function WelcomeScreen({
             <Sparkles size={17} className={busy ? 'spinner' : undefined} />
             {busy ? t('Sæki skákir og greini...', 'Fetching and analysing games...') : t('Sækja skákir og byrja', 'Fetch games and start')}
           </button>
+
+          {onSkipSetup && (
+            <button
+              type="button"
+              className="btn"
+              style={{ width: '100%', marginTop: 10 }}
+              disabled={busy}
+              onClick={() => void onSkipSetup()}
+            >
+              <BookPlus size={15} />
+              {t('Byrja án skáksíðu — velja byrjanir úr safni', 'Start without a chess site — pick from opening catalogue')}
+            </button>
+          )}
         </form>
 
         <div
@@ -355,9 +394,9 @@ export function WelcomeScreen({
           <div className="step-item">
             <div className="step-num">4</div>
             <div>
-              <strong>{t('Æfir á borðinu með dreifðri endurtekningu', 'Practises on the board with spaced repetition')}</strong>
+              <strong>{t('Æfir byrjanir og taktík á borðinu (án tímabiða)', 'Practise openings and tactics on the board (no timers)')}</strong>
               <div className="muted">
-                {t('Stöður sem þú kannt vel koma sjaldnar. Stöður sem þú klikkar á koma fyrr til baka.', 'Well-known positions come up less often. Positions you miss come back sooner.')}
+                {t('Stöður og taktíkþrautir úr skákunum þínum sem þú klikkar á koma fljótt aftur eftir nokkrar stöður þar til þú kannt þær.', 'Missed opening positions and tactics puzzles from your games return after a few positions until you master them.')}
               </div>
             </div>
           </div>

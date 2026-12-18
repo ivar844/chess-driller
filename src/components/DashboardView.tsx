@@ -26,6 +26,7 @@ import { RecentDeviationsPanel } from './RecentDeviationsPanel';
 
 interface DashboardViewProps {
   dashboard: DashboardData | null;
+  activeProfileName?: string;
   repertoire: RepertoireStore;
   progress: ProgressStore;
   tacticsSummary?: { total: number; due: number; solved: number };
@@ -60,6 +61,7 @@ function WdlBar({ W, D, L }: { W: number; D: number; L: number }) {
 
 export function DashboardView({
   dashboard,
+  activeProfileName,
   repertoire,
   progress,
   tacticsSummary,
@@ -116,6 +118,8 @@ export function DashboardView({
   }
 
   const { profile, counts, repertoireCounts, whiteOpenings, blackOpenings, leaks } = dashboard;
+  const hasConnectedAccount = Boolean(settings?.username?.trim() || settings?.lichessUsername?.trim());
+  const heroTitle = profile.username || activeProfileName || t('Æfingakerfi', 'Practice dashboard');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -123,7 +127,7 @@ export function DashboardView({
       <div className="card stat-hero" style={{ marginBottom: 0 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{profile.username || t('Æfingakerfi', 'Practice dashboard')}</h2>
+            <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{heroTitle}</h2>
             {(profile.sources ?? ['chesscom']).includes('chesscom') && profile.username && (
               <span className="tag tag-green">Chess.com</span>
             )}
@@ -132,17 +136,23 @@ export function DashboardView({
             )}
           </div>
           <div className="muted">
-            {profile.totalGamesCached} {t('skákir greindar', 'games analysed')} (
-            {[
-              counts.bullet > 0 ? `${counts.bullet} bullet` : null,
-              counts.blitz > 0 ? `${counts.blitz} blitz` : null,
-              counts.rapid > 0 ? `${counts.rapid} rapid` : null,
-              counts.daily > 0 ? `${counts.daily} daily` : null,
-              counts.classical > 0 ? `${counts.classical} classical` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ') || '0'}
-            ) · {t('Síðast samstillt:', 'Last synced:')} {formatTimeAgo(profile.lastSyncedAt, language)}
+            {hasConnectedAccount || profile.totalGamesCached > 0 ? (
+              <>
+                {profile.totalGamesCached} {t('skákir greindar', 'games analysed')} (
+                {[
+                  counts.bullet > 0 ? `${counts.bullet} bullet` : null,
+                  counts.blitz > 0 ? `${counts.blitz} blitz` : null,
+                  counts.rapid > 0 ? `${counts.rapid} rapid` : null,
+                  counts.daily > 0 ? `${counts.daily} daily` : null,
+                  counts.classical > 0 ? `${counts.classical} classical` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || '0'}
+                ) · {t('Síðast samstillt:', 'Last synced:')} {formatTimeAgo(profile.lastSyncedAt, language)}
+              </>
+            ) : (
+              t('Engin skáksíða tengd — veldu byrjanir úr safninu til að byrja að æfa.', 'No chess site connected — pick openings from the catalogue to start practising.')
+            )}
           </div>
         </div>
 
@@ -177,10 +187,16 @@ export function DashboardView({
           >
             <BookPlus size={16} /> {t('Bæta við byrjun', 'Add an opening')}
           </button>
-          <button className="btn btn-blue" onClick={onSync} disabled={syncing}>
-            <RefreshCw size={16} className={syncing ? 'spinner' : undefined} />
-            {syncing ? t('Sæki skákir...', 'Syncing games...') : t('Sækja nýjar skákir', 'Sync new games')}
-          </button>
+          {hasConnectedAccount ? (
+            <button className="btn btn-blue" onClick={onSync} disabled={syncing}>
+              <RefreshCw size={16} className={syncing ? 'spinner' : undefined} />
+              {syncing ? t('Sæki skákir...', 'Syncing games...') : t('Sækja nýjar skákir', 'Sync new games')}
+            </button>
+          ) : (
+            <button className="btn btn-blue" onClick={onGoSettings}>
+              {t('Tengja Chess.com / Lichess', 'Connect Chess.com / Lichess')}
+            </button>
+          )}
         </div>
       </div>
 

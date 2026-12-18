@@ -11,6 +11,7 @@ import type {
   TacticProgressStore,
   TacticsStore,
   TimeClass,
+  UserProfile,
 } from '../shared/types';
 import { api } from './api';
 import { loadSettings, type BackupPayload } from './engine/storage';
@@ -19,6 +20,7 @@ import { DashboardView } from './components/DashboardView';
 import { DrillView } from './components/DrillView';
 import { ExplorerView } from './components/ExplorerView';
 import { GuideView } from './components/GuideView';
+import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { SettingsView } from './components/SettingsView';
 import { TacticsView } from './components/TacticsView';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -26,6 +28,13 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 type Tab = 'dashboard' | 'drill' | 'tactics' | 'explorer' | 'guide' | 'settings';
 
 export function App() {
+  const [profileState, setProfileState] = useState<{
+    profiles: UserProfile[];
+    activeProfileId: string;
+    activeProfile: UserProfile;
+  }>(() => api.getProfiles());
+  const { profiles, activeProfile } = profileState;
+
   const [tab, setTab] = useState<Tab>('dashboard');
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
   const [ready, setReady] = useState(false);
@@ -80,8 +89,9 @@ export function App() {
       setTacticsStore(tacStore);
       setTacticProgress(tacProg);
       setSettings(sett);
-      setLanguage(loadSettings().language === 'en' ? 'en' : 'is');
+      setLanguage(sett.language === 'en' ? 'en' : 'is');
       setExplorerProxyActive(proxyOk);
+      setProfileState(api.getProfiles());
     } catch (err) {
       notify(err instanceof Error ? err.message : getTranslator(loadSettings().language)('Villa við að hlaða gögnum', 'Could not load data'));
     } finally {
@@ -138,8 +148,10 @@ export function App() {
       lichessUsername: opts.lichessUsername,
       timeClasses: opts.timeClasses,
       monthsToFetch: opts.monthsToFetch,
+      setupSkipped: false,
     });
     setSettings(updatedSettings);
+    setProfileState(api.getProfiles());
 
     const dash = await api.syncGames((msg) => setStatusText(msg));
     setDashboard(dash);
@@ -187,6 +199,94 @@ export function App() {
     if (s.username || s.lichessUsername) {
       await handleSync();
     }
+  };
+
+  const resetNavigationForProfile = () => {
+    setDrillOpening('ALL');
+    setDrillPrefixLine(null);
+    setDrillFocusRequest(null);
+    setExplorerLine([]);
+    setShowWelcomeGuide(false);
+    setTab('dashboard');
+  };
+
+  const handleSkipSetup = async () => {
+    const updated = await api.saveSettings({ setupSkipped: true });
+    setSettings(updated);
+    setProfileState(api.getProfiles());
+    await refreshDashboard();
+  };
+
+  const handleSwitchProfile = async (profileId: string) => {
+    if (syncing || buildingColor !== null) return;
+    try {
+      const next = api.switchProfile(profileId);
+      setProfileState(next);
+      resetNavigationForProfile();
+      await loadAll();
+      const tr = getTranslator(loadSettings().language);
+      notify(tr(`Skipt yfir í ${next.activeProfile.name}`, `Switched to ${next.activeProfile.name}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('Gat ekki skipt um notanda', 'Could not switch profile'));
+    }
+  };
+
+  const handleCreateProfile = async (
+    input: { name: string; icon?: string; color?: string },
+    renameCurrentTo?: string,
+  ) => {
+    if (syncing || buildingColor !== null) return;
+    try {
+      if (renameCurrentTo) {
+        api.updateProfile(activeProfile.id, { name: renameCurrentTo });
+      }
+      const created = api.createProfile(input);
+      setProfileState(api.getProfiles());
+      resetNavigationForProfile();
+      await loadAll();
+      const tr = getTranslator(loadSettings().language);
+      notify(tr(`Nýr notandi búinn til: ${created.profile.name}`, `Profile created: ${created.profile.name}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('Gat ekki búið til notanda', 'Could not create profile'));
+    }
+  };
+
+  const handleUpdateProfile = (
+    profileId: string,
+    patch: Partial<Pick<UserProfile, 'name' | 'icon' | 'color'>>,
+  ) => {
+    try {
+      api.updateProfile(profileId, patch);
+      setProfileState(api.getProfiles());
+      notify(t('Notandi uppfærður', 'Profile updated'));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('Gat ekki uppfært notanda', 'Could not update profile'));
+    }
+  };
+
+  const handleDeleteProfile = async (profileId: string) => {
+    if (syncing || buildingColor !== null) return;
+    try {
+      const target = profiles.find((p) => p.id === profileId);
+      const wasActive = profileId === activeProfile.id;
+      await api.deleteProfile(profileId);
+      setProfileState(api.getProfiles());
+      if (wasActive) {
+        resetNavigationForProfile();
+        await loadAll();
+      }
+      const tr = getTranslator(loadSettings().language);
+      notify(tr(`Notanda eytt: ${target?.name ?? ''}`, `Profile deleted: ${target?.name ?? ''}`));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : t('Gat ekki eytt notanda', 'Could not delete profile'));
+    }
+  };
+
+  const handleManageProfiles = () => {
+    setTab('settings');
+    window.requestAnimationFrame(() => {
+      document.getElementById('profiles-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   const handleQuickAutoBuild = async (color: SideColor) => {
@@ -272,6 +372,7 @@ export function App() {
 
   const needsSetup =
     ready &&
+    !settings?.setupSkipped &&
     !settings?.username &&
     !settings?.lichessUsername &&
     (dashboard?.profile.totalGamesCached ?? 0) === 0 &&
@@ -350,23 +451,33 @@ export function App() {
             </button>
           </nav>
         )}
-        <div className="language-switch" role="group" aria-label={t('Tungumál', 'Language')}>
-          <button type="button" className="nav-tab language-button" lang="is" title="Íslenska" aria-label="Íslenska" aria-pressed={language === 'is'} onClick={() => changeLanguage('is')}>
-            <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
-              <rect width="25" height="18" fill="#02529c" />
-              <path d="M0 9h25M9 0v18" stroke="#fff" strokeWidth="4" />
-              <path d="M0 9h25M9 0v18" stroke="#dc1e35" strokeWidth="2" />
-            </svg>
-          </button>
-          <button type="button" className="nav-tab language-button" lang="en" title="English" aria-label="English" aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>
-            <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
-              <rect width="25" height="18" fill="#012169" />
-              <path d="M0 0l25 18M25 0L0 18" stroke="#fff" strokeWidth="3" />
-              <path d="M0 0l25 18M25 0L0 18" stroke="#c8102e" strokeWidth="1" />
-              <path d="M0 9h25M12.5 0v18" stroke="#fff" strokeWidth="5" />
-              <path d="M0 9h25M12.5 0v18" stroke="#c8102e" strokeWidth="3" />
-            </svg>
-          </button>
+        <div className="topbar-actions">
+          <ProfileSwitcher
+            profiles={profiles}
+            activeProfile={activeProfile}
+            disabled={syncing || buildingColor !== null}
+            onSwitch={(id) => void handleSwitchProfile(id)}
+            onCreate={(input) => void handleCreateProfile(input)}
+            onManage={needsSetup ? undefined : handleManageProfiles}
+          />
+          <div className="language-switch" role="group" aria-label={t('Tungumál', 'Language')}>
+            <button type="button" className="nav-tab language-button" lang="is" title="Íslenska" aria-label="Íslenska" aria-pressed={language === 'is'} onClick={() => changeLanguage('is')}>
+              <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
+                <rect width="25" height="18" fill="#02529c" />
+                <path d="M0 9h25M9 0v18" stroke="#fff" strokeWidth="4" />
+                <path d="M0 9h25M9 0v18" stroke="#dc1e35" strokeWidth="2" />
+              </svg>
+            </button>
+            <button type="button" className="nav-tab language-button" lang="en" title="English" aria-label="English" aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>
+              <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
+                <rect width="25" height="18" fill="#012169" />
+                <path d="M0 0l25 18M25 0L0 18" stroke="#fff" strokeWidth="3" />
+                <path d="M0 0l25 18M25 0L0 18" stroke="#c8102e" strokeWidth="1" />
+                <path d="M0 9h25M12.5 0v18" stroke="#fff" strokeWidth="5" />
+                <path d="M0 9h25M12.5 0v18" stroke="#c8102e" strokeWidth="3" />
+              </svg>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -379,7 +490,11 @@ export function App() {
             />
           ) : (
             <WelcomeScreen
+              key={activeProfile.id}
+              activeProfile={activeProfile}
+              showProfileBadge={profiles.length > 1}
               onSetupComplete={handleWelcomeSetup}
+              onSkipSetup={handleSkipSetup}
               onImportBackup={handleImportBackup}
               onOpenGuide={() => setShowWelcomeGuide(true)}
               statusText={statusText}
@@ -395,7 +510,9 @@ export function App() {
 
             {tab === 'dashboard' && (
               <DashboardView
+                key={activeProfile.id}
                 dashboard={dashboard}
+                activeProfileName={profiles.length > 1 ? activeProfile.name : undefined}
                 repertoire={repertoire}
                 progress={progress}
                 tacticsSummary={tacticsSummary}
@@ -422,6 +539,7 @@ export function App() {
 
             {tab === 'drill' && (
               <DrillView
+                key={activeProfile.id}
                 initialColor={drillColor}
                 initialOpening={drillOpening}
                 initialPrefixLine={drillPrefixLine}
@@ -443,6 +561,7 @@ export function App() {
 
             {tab === 'tactics' && (
               <TacticsView
+                key={activeProfile.id}
                 tacticsStore={tacticsStore}
                 tacticProgress={tacticProgress}
                 settings={settings}
@@ -456,6 +575,7 @@ export function App() {
 
             {tab === 'explorer' && (
               <ExplorerView
+                key={activeProfile.id}
                 initialColor={explorerColor}
                 initialLine={explorerLine}
                 repertoire={repertoire}
@@ -486,13 +606,22 @@ export function App() {
 
             {tab === 'settings' && (
               <SettingsView
+                key={activeProfile.id}
                 settings={settings}
+                profiles={profiles}
+                activeProfile={activeProfile}
+                busySwitching={syncing || buildingColor !== null}
                 explorerProxyActive={explorerProxyActive}
                 onSettingsSaved={async (s) => {
                   setSettings(s);
+                  setProfileState(api.getProfiles());
                   setProgress(await api.getProgress());
                   refreshDashboard();
                 }}
+                onSwitchProfile={(id) => void handleSwitchProfile(id)}
+                onCreateProfile={(input, renameCurrent) => void handleCreateProfile(input, renameCurrent)}
+                onUpdateProfile={handleUpdateProfile}
+                onDeleteProfile={(id) => void handleDeleteProfile(id)}
                 onSync={handleSync}
                 onBackupImported={loadAll}
                 onResetProgress={async () => {

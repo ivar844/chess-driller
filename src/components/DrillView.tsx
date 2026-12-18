@@ -378,11 +378,16 @@ export function DrillView({
       // FAST PATH: Chaining directly down the same line — zero rebuild, near-zero lag!
       if (chainedFromChess && oppMove) {
         const applyOppReply = () => {
-          const played = chainedFromChess.move(oppMove);
-          setFen(chainedFromChess.fen());
-          if (played) {
-            setLastMove([played.from as Key, played.to as Key]);
-            playTone('move', muted);
+          try {
+            const played = chainedFromChess.move(oppMove);
+            setFen(chainedFromChess.fen());
+            if (played) {
+              setLastMove([played.from as Key, played.to as Key]);
+              playTone('move', muted);
+            }
+          } catch {
+            setFen(card.fen);
+            setLastMove(undefined);
           }
           setShapes(previewShapes);
           setWaitingUser(true);
@@ -407,11 +412,16 @@ export function DrillView({
 
         if (color === 'b') {
           const playFirst = () => {
-            const mv = start.move(card.line[0]);
-            setFen(start.fen());
-            if (mv) {
-              setLastMove([mv.from as Key, mv.to as Key]);
-              playTone('move', muted);
+            try {
+              const mv = start.move(card.line[0]);
+              setFen(start.fen());
+              if (mv) {
+                setLastMove([mv.from as Key, mv.to as Key]);
+                playTone('move', muted);
+              }
+            } catch {
+              setFen(card.fen);
+              setLastMove(undefined);
             }
             setStepIndex(1);
             setWaitingUser(true);
@@ -437,36 +447,60 @@ export function DrillView({
       // Standard fresh card load
       const chess = new Chess();
       if (card.line.length === 0 || timing.oppMoveDelayMs === 0) {
+        let replayedOk = true;
         for (const san of card.line) {
-          chess.move(san);
+          try {
+            chess.move(san);
+          } catch {
+            replayedOk = false;
+            break;
+          }
         }
-        const history = chess.history({ verbose: true });
+        const history = replayedOk ? chess.history({ verbose: true }) : [];
         const last = history[history.length - 1];
-        setFen(chess.fen());
+        setFen(replayedOk ? chess.fen() : card.fen);
         setLastMove(last ? [last.from as Key, last.to as Key] : undefined);
         setShapes(previewShapes);
         setWaitingUser(true);
       } else {
+        let replayedOk = true;
         for (let i = 0; i < card.line.length - 1; i++) {
-          chess.move(card.line[i]);
-        }
-        const beforeLast = chess.history({ verbose: true }).slice(-1)[0];
-        setFen(chess.fen());
-        setLastMove(beforeLast ? [beforeLast.from as Key, beforeLast.to as Key] : undefined);
-        setShapes([]);
-        setWaitingUser(false);
-
-        const oppSan = card.line[card.line.length - 1];
-        timerRef.current = window.setTimeout(() => {
-          const played = chess.move(oppSan);
-          setFen(chess.fen());
-          if (played) {
-            setLastMove([played.from as Key, played.to as Key]);
-            playTone('move', muted);
+          try {
+            chess.move(card.line[i]);
+          } catch {
+            replayedOk = false;
+            break;
           }
+        }
+        if (!replayedOk) {
+          setFen(card.fen);
+          setLastMove(undefined);
           setShapes(previewShapes);
           setWaitingUser(true);
-        }, timing.oppMoveDelayMs);
+        } else {
+          const beforeLast = chess.history({ verbose: true }).slice(-1)[0];
+          setFen(chess.fen());
+          setLastMove(beforeLast ? [beforeLast.from as Key, beforeLast.to as Key] : undefined);
+          setShapes([]);
+          setWaitingUser(false);
+
+          const oppSan = card.line[card.line.length - 1];
+          timerRef.current = window.setTimeout(() => {
+            try {
+              const played = chess.move(oppSan);
+              setFen(chess.fen());
+              if (played) {
+                setLastMove([played.from as Key, played.to as Key]);
+                playTone('move', muted);
+              }
+            } catch {
+              setFen(card.fen);
+              setLastMove(undefined);
+            }
+            setShapes(previewShapes);
+            setWaitingUser(true);
+          }, timing.oppMoveDelayMs);
+        }
       }
 
       setCardFeedback();
@@ -630,11 +664,16 @@ export function DrillView({
 
       if (nextStep < currentCard.line.length) {
         const playOpp = () => {
-          const oppMv = chess.move(currentCard.line[nextStep]);
-          setFen(chess.fen());
-          if (oppMv) {
-            setLastMove([oppMv.from as Key, oppMv.to as Key]);
-            playTone('move', muted);
+          try {
+            const oppMv = chess.move(currentCard.line[nextStep]);
+            setFen(chess.fen());
+            if (oppMv) {
+              setLastMove([oppMv.from as Key, oppMv.to as Key]);
+              playTone('move', muted);
+            }
+          } catch {
+            setFen(currentCard.fen);
+            setLastMove(undefined);
           }
           setStepIndex(nextStep + 1);
           setWaitingUser(true);

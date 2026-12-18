@@ -7,6 +7,14 @@ export type DrillSpeed = 'instant' | 'quick' | 'fast' | 'normal' | 'relaxed' | '
 export type Language = 'is' | 'en';
 export type OpponentSource = 'games' | 'lichess' | 'mixed';
 
+export interface UserProfile {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  createdAt: number;
+}
+
 export interface Settings {
   username: string; // Chess.com username (optional if lichessUsername is set)
   lichessUsername: string; // Lichess username (optional if username is set)
@@ -27,6 +35,7 @@ export interface Settings {
   retryMinutes: number;
   previewMinutes: number;
   language: Language;
+  setupSkipped?: boolean;
 }
 
 export interface GamePlyEval {
