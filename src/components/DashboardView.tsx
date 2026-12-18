@@ -47,11 +47,14 @@ interface DashboardViewProps {
   onStatus: (msg: string | null) => void;
 }
 
-function WdlBar({ W, D, L }: { W: number; D: number; L: number }) {
+function WdlBar({ W, D, L, className }: { W: number; D: number; L: number; className?: string }) {
   const t = useText();
   const total = W + D + L || 1;
   return (
-    <div className="wdl-bar" title={t(`Sigrar: ${W} · Jafntefli: ${D} · Töp: ${L}`, `Wins: ${W} · Draws: ${D} · Losses: ${L}`)}>
+    <div
+      className={className ? `wdl-bar ${className}` : 'wdl-bar'}
+      title={t(`Sigrar: ${W} · Jafntefli: ${D} · Töp: ${L}`, `Wins: ${W} · Draws: ${D} · Losses: ${L}`)}
+    >
       <div className="wdl-w" style={{ width: `${(W / total) * 100}%` }} />
       <div className="wdl-d" style={{ width: `${(D / total) * 100}%` }} />
       <div className="wdl-l" style={{ width: `${(L / total) * 100}%` }} />
@@ -427,8 +430,8 @@ export function DashboardView({
             {t('Engir augljósir lekar fundust enn (eða skákir hafa ekki verið sóttar).', 'No clear weaknesses found yet, or no games have been synced.')}
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="data-table">
+          <div className="table-scroll">
+            <table className="data-table mobile-cards-table">
               <thead>
                 <tr>
                   <th>{t('Litur', 'Side')}</th>
@@ -458,15 +461,15 @@ export function DashboardView({
                         {formatLine(leak.line)}
                       </div>
                     </td>
-                    <td><strong>{leak.games}</strong></td>
-                    <td>
+                    <td data-label={t('Skákir', 'Games')}><strong>{leak.games}</strong></td>
+                    <td data-label={t('Árangur', 'Score')}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span className="tag tag-red">{leak.scorePct}%</span>
                         <WdlBar W={leak.W} D={leak.D} L={leak.L} />
                       </div>
                     </td>
-                    <td className="mono">{leak.topPlayedMove ?? '—'}</td>
-                    <td>
+                    <td className="mono" data-label={t('Þú leikur oftast', 'Your usual move')}>{leak.topPlayedMove ?? '—'}</td>
+                    <td data-label={t('Í æfingatré', 'In repertoire')}>
                       {leak.inRepertoire ? (
                         <span className="tag tag-green mono">{leak.repertoireMove}</span>
                       ) : (
@@ -475,16 +478,18 @@ export function DashboardView({
                         </span>
                       )}
                     </td>
-                    <td>
-                      <button
-                        className="btn btn-sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenInExplorer(leak.color, leak.line);
-                        }}
-                      >
-                        <Compass size={13} /> {t('Skoða og laga', 'Explore and improve')}
-                      </button>
+                    <td className="mobile-card-actions">
+                      <div>
+                        <button
+                          className="btn btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenInExplorer(leak.color, leak.line);
+                          }}
+                        >
+                          <Compass size={13} /> {t('Skoða og laga', 'Explore and improve')}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -508,75 +513,77 @@ export function DashboardView({
             {sec.rows.length === 0 ? (
               <p className="muted">{t('Engar skákir enn.', 'No games yet.')}</p>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t('Byrjun', 'Opening')}</th>
-                    <th>{t('Skákir', 'Games')}</th>
-                    <th>{t('Árangur', 'Score')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sec.rows.slice(0, 8).map((op) => {
-                    const family = getOpeningFamily(`${op.eco} ${op.name}`, op.sampleLine);
-                    const repEntries = Object.values(sec.color === 'w' ? repertoire.white : repertoire.black);
-                    const hasCards = repEntries.some(
-                      (e) => getOpeningFamily(e.openingName, e.line) === family,
-                    );
-                    return (
-                      <tr
-                        key={`${op.eco}-${op.name}`}
-                        className="clickable"
-                        onClick={() => onOpenInExplorer(sec.color, op.sampleLine)}
-                      >
-                        <td>
-                          <span className="muted mono" style={{ marginRight: 6, fontSize: '0.78rem' }}>
-                            {op.eco}
-                          </span>
-                          <span style={{ fontWeight: 500 }}>{openingLabel(op.name, language)}</span>
-                        </td>
-                        <td><strong>{op.games}</strong></td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span
-                              className={`tag ${
-                                op.scorePct >= 55
-                                  ? 'tag-green'
-                                  : op.scorePct <= 45
-                                    ? 'tag-red'
-                                    : 'tag-muted'
-                              }`}
-                            >
-                              {op.scorePct}%
+              <div className="table-scroll">
+                <table className="data-table compact-mobile-table">
+                  <thead>
+                    <tr>
+                      <th>{t('Byrjun', 'Opening')}</th>
+                      <th>{t('Skákir', 'Games')}</th>
+                      <th>{t('Árangur', 'Score')}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sec.rows.slice(0, 8).map((op) => {
+                      const family = getOpeningFamily(`${op.eco} ${op.name}`, op.sampleLine);
+                      const repEntries = Object.values(sec.color === 'w' ? repertoire.white : repertoire.black);
+                      const hasCards = repEntries.some(
+                        (e) => getOpeningFamily(e.openingName, e.line) === family,
+                      );
+                      return (
+                        <tr
+                          key={`${op.eco}-${op.name}`}
+                          className="clickable"
+                          onClick={() => onOpenInExplorer(sec.color, op.sampleLine)}
+                        >
+                          <td>
+                            <span className="muted mono" style={{ marginRight: 6, fontSize: '0.78rem' }}>
+                              {op.eco}
                             </span>
-                            <WdlBar W={op.W} D={op.D} L={op.L} />
-                          </div>
-                        </td>
-                        <td onClick={(e) => e.stopPropagation()}>
-                          {hasCards ? (
-                            <button
-                              className="btn btn-primary btn-sm"
-                              onClick={() => onDrillOpening(sec.color, family)}
-                              title={`${t('Æfa', 'Practise')} ${family}`}
-                            >
-                              <Play size={12} /> {t('Æfa', 'Practise')}
-                            </button>
-                          ) : (
-                            <button
-                              className="btn btn-sm"
-                              onClick={() => onOpenInExplorer(sec.color, op.sampleLine)}
-                              title={t('Skoða og bæta í æfingar', 'Explore and add to practice')}
-                            >
-                              <Compass size={12} /> {t('Skoða', 'Explore')}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                            <span style={{ fontWeight: 500 }}>{openingLabel(op.name, language)}</span>
+                          </td>
+                          <td><strong>{op.games}</strong></td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                className={`tag ${
+                                  op.scorePct >= 55
+                                    ? 'tag-green'
+                                    : op.scorePct <= 45
+                                      ? 'tag-red'
+                                      : 'tag-muted'
+                                }`}
+                              >
+                                {op.scorePct}%
+                              </span>
+                              <WdlBar W={op.W} D={op.D} L={op.L} className="hide-mobile" />
+                            </div>
+                          </td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            {hasCards ? (
+                              <button
+                                className="btn btn-primary btn-sm"
+                                onClick={() => onDrillOpening(sec.color, family)}
+                                title={`${t('Æfa', 'Practise')} ${family}`}
+                              >
+                                <Play size={12} /> {t('Æfa', 'Practise')}
+                              </button>
+                            ) : (
+                              <button
+                                className="btn btn-sm"
+                                onClick={() => onOpenInExplorer(sec.color, op.sampleLine)}
+                                title={t('Skoða og bæta í æfingar', 'Explore and add to practice')}
+                              >
+                                <Compass size={12} /> {t('Skoða', 'Explore')}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         ))}

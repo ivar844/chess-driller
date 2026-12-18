@@ -343,8 +343,8 @@ export function RecentDeviationsPanel({
             </div>
           ) : (
             <>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="data-table">
+              <div className="table-scroll">
+                <table className="data-table mobile-cards-table">
                   <thead>
                     <tr>
                       <th>{t('Skák', 'Game')}</th>
@@ -470,7 +470,7 @@ export function RecentDeviationsPanel({
                             )}
                           </td>
 
-                          <td onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
+                          <td className="mobile-card-actions" onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                               {canDrill ? (
                                 <>

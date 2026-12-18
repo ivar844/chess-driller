@@ -707,74 +707,76 @@ export function ExplorerView({
                 {t('Þessi staða er ekki í Lichess Cloud Eval. Þú getur samt bætt við leik úr skákunum þínum eða Lichess hér að neðan.', 'This position isn’t in Lichess Cloud Eval. You can still add a move from your games or Lichess below.')}
               </p>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t('Leikur', 'Move')}</th>
-                    <th>{t('Mat', 'Eval')}</th>
-                    <th>{t('Merking / Framhald', 'Tags / Continuation')}</th>
-                    {isMyTurn && <th />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(analysis?.candidates ?? []).map((cand) => {
-                    const isSaved = savedEntry?.moveSan === cand.san;
-                    return (
-                      <tr key={cand.san} className="clickable" onClick={() => playSan(cand.san)}>
-                        <td className="mono" style={{ fontWeight: 700, fontSize: '0.95rem' }}>
-                          {cand.san}
-                        </td>
-                        <td className="mono" style={{ fontWeight: 600 }}>
-                          {cand.evalText}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 3 }}>
-                            {cand.isHumanPick && (
-                              <span className="tag tag-blue">
-                                <User size={11} /> {t('Hagnýtur', 'Practical')}
-                              </span>
-                            )}
-                            {cand.isBest && <span className="tag tag-green">🏆 {t('Besti', 'Best')}</span>}
-                            {cand.myGames && (
-                              <span className="tag tag-muted">
-                                {t('Þú:', 'You:')} {cand.myGames}x ({cand.myScorePct}%)
-                              </span>
-                            )}
-                          </div>
-                          {cand.humanReason && (
-                            <div className="muted" style={{ fontSize: '0.78rem' }}>
-                              {cand.humanReason}
-                            </div>
-                          )}
-                          <div className="mono muted" style={{ fontSize: '0.76rem' }}>
-                            {cand.pvSan.join(' ')}
-                          </div>
-                        </td>
-                        {isMyTurn && (
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <button
-                              className={`btn btn-sm ${isSaved ? 'btn-primary' : ''}`}
-                              onClick={() =>
-                                saveMoveToRepertoire(
-                                  cand.san,
-                                  cand.isHumanPick ? 'human' : 'engine',
-                                  cand.isHumanPick
-                                    ? `${t('Hagnýtur', 'Practical')} (${cand.evalText}): ${cand.humanReason ?? ''}`
-                                    : `Stockfish (${cand.evalText})`,
-                                  cand.cp,
-                                )
-                              }
-                            >
-                              {isSaved ? <Check size={13} /> : <Plus size={13} />}
-                              {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
-                            </button>
+              <div className="table-scroll">
+                <table className="data-table compact-mobile-table">
+                  <thead>
+                    <tr>
+                      <th>{t('Leikur', 'Move')}</th>
+                      <th>{t('Mat', 'Eval')}</th>
+                      <th>{t('Merking / Framhald', 'Tags / Continuation')}</th>
+                      {isMyTurn && <th />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(analysis?.candidates ?? []).map((cand) => {
+                      const isSaved = savedEntry?.moveSan === cand.san;
+                      return (
+                        <tr key={cand.san} className="clickable" onClick={() => playSan(cand.san)}>
+                          <td className="mono" style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                            {cand.san}
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td className="mono" style={{ fontWeight: 600 }}>
+                            {cand.evalText}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 3 }}>
+                              {cand.isHumanPick && (
+                                <span className="tag tag-blue">
+                                  <User size={11} /> {t('Hagnýtur', 'Practical')}
+                                </span>
+                              )}
+                              {cand.isBest && <span className="tag tag-green">🏆 {t('Besti', 'Best')}</span>}
+                              {cand.myGames && (
+                                <span className="tag tag-muted">
+                                  {t('Þú:', 'You:')} {cand.myGames}x ({cand.myScorePct}%)
+                                </span>
+                              )}
+                            </div>
+                            {cand.humanReason && (
+                              <div className="muted" style={{ fontSize: '0.78rem' }}>
+                                {cand.humanReason}
+                              </div>
+                            )}
+                            <div className="mono muted" style={{ fontSize: '0.76rem' }}>
+                              {cand.pvSan.join(' ')}
+                            </div>
+                          </td>
+                          {isMyTurn && (
+                            <td onClick={(e) => e.stopPropagation()}>
+                              <button
+                                className={`btn btn-sm ${isSaved ? 'btn-primary' : ''}`}
+                                onClick={() =>
+                                  saveMoveToRepertoire(
+                                    cand.san,
+                                    cand.isHumanPick ? 'human' : 'engine',
+                                    cand.isHumanPick
+                                      ? `${t('Hagnýtur', 'Practical')} (${cand.evalText}): ${cand.humanReason ?? ''}`
+                                      : `Stockfish (${cand.evalText})`,
+                                    cand.cp,
+                                  )
+                                }
+                              >
+                                {isSaved ? <Check size={13} /> : <Plus size={13} />}
+                                {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
 
@@ -796,68 +798,70 @@ export function ExplorerView({
                 {t('Þú hefur ekki lent í þessari stöðu í vistuðum skákum.', 'You haven’t reached this position in your saved games.')}
               </p>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t('Leikur', 'Move')}</th>
-                    <th>{t('Tíðni', 'Frequency')}</th>
-                    <th>{t('Árangur', 'Score')}</th>
-                    {isMyTurn && <th />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.moves.slice(0, 10).map((mv) => {
-                    const share = Math.round((mv.games / stats.total) * 100);
-                    const isSaved = savedEntry?.moveSan === mv.san;
-                    return (
-                      <tr key={mv.san} className="clickable" onClick={() => playSan(mv.san)}>
-                        <td className="mono" style={{ fontWeight: 700 }}>{mv.san}</td>
-                        <td>
-                          <strong>{share}%</strong>{' '}
-                          <span className="muted">({mv.games})</span>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span
-                              className={`tag ${
-                                mv.scorePct >= 55
-                                  ? 'tag-green'
-                                  : mv.scorePct <= 45
-                                    ? 'tag-red'
-                                    : 'tag-muted'
-                              }`}
-                            >
-                              {mv.scorePct}%
-                            </span>
-                            <div className="wdl-bar" style={{ width: 80 }}>
-                              <div className="wdl-w" style={{ width: `${(mv.W / mv.games) * 100}%` }} />
-                              <div className="wdl-d" style={{ width: `${(mv.D / mv.games) * 100}%` }} />
-                              <div className="wdl-l" style={{ width: `${(mv.L / mv.games) * 100}%` }} />
-                            </div>
-                          </div>
-                        </td>
-                        {isMyTurn && (
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <button
-                              className={`btn btn-sm ${isSaved ? 'btn-primary' : ''}`}
-                              onClick={() =>
-                                saveMoveToRepertoire(
-                                  mv.san,
-                                  'played',
-                                  `${t('Úr skákunum þínum', 'From your games')} (${mv.games}x · ${mv.scorePct}%)`,
-                                )
-                              }
-                            >
-                              {isSaved ? <Check size={13} /> : <Plus size={13} />}
-                              {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
-                            </button>
+              <div className="table-scroll">
+                <table className="data-table compact-mobile-table">
+                  <thead>
+                    <tr>
+                      <th>{t('Leikur', 'Move')}</th>
+                      <th>{t('Tíðni', 'Frequency')}</th>
+                      <th>{t('Árangur', 'Score')}</th>
+                      {isMyTurn && <th />}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.moves.slice(0, 10).map((mv) => {
+                      const share = Math.round((mv.games / stats.total) * 100);
+                      const isSaved = savedEntry?.moveSan === mv.san;
+                      return (
+                        <tr key={mv.san} className="clickable" onClick={() => playSan(mv.san)}>
+                          <td className="mono" style={{ fontWeight: 700 }}>{mv.san}</td>
+                          <td>
+                            <strong>{share}%</strong>{' '}
+                            <span className="muted">({mv.games})</span>
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <span
+                                className={`tag ${
+                                  mv.scorePct >= 55
+                                    ? 'tag-green'
+                                    : mv.scorePct <= 45
+                                      ? 'tag-red'
+                                      : 'tag-muted'
+                                }`}
+                              >
+                                {mv.scorePct}%
+                              </span>
+                              <div className="wdl-bar hide-mobile" style={{ width: 80 }}>
+                                <div className="wdl-w" style={{ width: `${(mv.W / mv.games) * 100}%` }} />
+                                <div className="wdl-d" style={{ width: `${(mv.D / mv.games) * 100}%` }} />
+                                <div className="wdl-l" style={{ width: `${(mv.L / mv.games) * 100}%` }} />
+                              </div>
+                            </div>
+                          </td>
+                          {isMyTurn && (
+                            <td onClick={(e) => e.stopPropagation()}>
+                              <button
+                                className={`btn btn-sm ${isSaved ? 'btn-primary' : ''}`}
+                                onClick={() =>
+                                  saveMoveToRepertoire(
+                                    mv.san,
+                                    'played',
+                                    `${t('Úr skákunum þínum', 'From your games')} (${mv.games}x · ${mv.scorePct}%)`,
+                                  )
+                                }
+                              >
+                                {isSaved ? <Check size={13} /> : <Plus size={13} />}
+                                {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
 
@@ -878,46 +882,48 @@ export function ExplorerView({
                 {t('Settu inn ókeypis Lichess lykil í Stillingum til að sjá algengustu andsvörin á þínu rating-bili.', 'Add a free Lichess token in Settings to see common replies at your rating.')}
               </p>
             ) : analysis?.lichessMoves.length ? (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t('Leikur', 'Move')}</th>
-                    <th>{t('Tíðni (%)', 'Frequency (%)')}</th>
-                    <th>{t('Hvítt / Jafnt / Svart', 'White / Draw / Black')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {analysis.lichessMoves.slice(0, 8).map((lm) => {
-                    const pct =
-                      totalLichessGames > 0
-                        ? Math.max(1, Math.round((lm.games / totalLichessGames) * 100))
-                        : 0;
-                    return (
-                      <tr key={lm.san} className="clickable" onClick={() => playSan(lm.san)}>
-                        <td className="mono" style={{ fontWeight: 700 }}>{lm.san}</td>
-                        <td>
-                          <strong>{pct}%</strong>{' '}
-                          <span className="muted" style={{ fontSize: '0.78rem' }}>
-                            ({lm.games.toLocaleString(language)})
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div className="wdl-bar" style={{ width: 72 }}>
-                              <div className="wdl-w" style={{ width: `${lm.whitePct}%` }} />
-                              <div className="wdl-d" style={{ width: `${lm.drawPct}%` }} />
-                              <div className="wdl-l" style={{ width: `${lm.blackPct}%` }} />
-                            </div>
-                            <span className="muted" style={{ fontSize: '0.76rem' }}>
-                              {lm.whitePct}% / {lm.drawPct}% / {lm.blackPct}%
+              <div className="table-scroll">
+                <table className="data-table compact-mobile-table">
+                  <thead>
+                    <tr>
+                      <th>{t('Leikur', 'Move')}</th>
+                      <th>{t('Tíðni (%)', 'Frequency (%)')}</th>
+                      <th>{t('Hvítt / Jafnt / Svart', 'White / Draw / Black')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {analysis.lichessMoves.slice(0, 8).map((lm) => {
+                      const pct =
+                        totalLichessGames > 0
+                          ? Math.max(1, Math.round((lm.games / totalLichessGames) * 100))
+                          : 0;
+                      return (
+                        <tr key={lm.san} className="clickable" onClick={() => playSan(lm.san)}>
+                          <td className="mono" style={{ fontWeight: 700 }}>{lm.san}</td>
+                          <td>
+                            <strong>{pct}%</strong>{' '}
+                            <span className="muted" style={{ fontSize: '0.78rem' }}>
+                              ({lm.games.toLocaleString(language)})
                             </span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <div className="wdl-bar hide-mobile" style={{ width: 72 }}>
+                                <div className="wdl-w" style={{ width: `${lm.whitePct}%` }} />
+                                <div className="wdl-d" style={{ width: `${lm.drawPct}%` }} />
+                                <div className="wdl-l" style={{ width: `${lm.blackPct}%` }} />
+                              </div>
+                              <span className="muted" style={{ fontSize: '0.76rem' }}>
+                                {lm.whitePct}% / {lm.drawPct}% / {lm.blackPct}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
                 {t('Engar Lichess tölur fyrir þessa stöðu.', 'No Lichess statistics for this position.')}

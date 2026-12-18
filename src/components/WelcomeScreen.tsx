@@ -125,7 +125,7 @@ export function WelcomeScreen({
 
   return (
     <div className="welcome-grid">
-      <div className="card" style={{ padding: 28 }}>
+      <div className="card welcome-card">
         {showProfileBadge && activeProfile && (
           <div className="welcome-profile-banner">
             <span
@@ -347,7 +347,7 @@ export function WelcomeScreen({
       </div>
 
       {/* How it works panel */}
-      <div className="card" style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="card welcome-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div>
           <span className="tag tag-green" style={{ marginBottom: 8 }}>
             <BookOpen size={12} /> {t('Hvernig virkar síðan?', 'How does it work?')}

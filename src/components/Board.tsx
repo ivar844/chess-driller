@@ -65,16 +65,23 @@ export function Board({
     apiRef.current = cg;
 
     // Clear Chessground's cached bounding rect before pointer/touch handling
-    // so vertical layout shifts above the board never leave hit-testing stale.
+    // and on container resize so layout shifts or orientation changes never
+    // leave hit-testing stale.
     const refreshBounds = () => {
       apiRef.current?.state.dom.bounds.clear();
     };
     container.addEventListener('mousedown', refreshBounds, true);
     container.addEventListener('touchstart', refreshBounds, { capture: true, passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(refreshBounds);
+      ro.observe(container);
+    }
 
     return () => {
       container.removeEventListener('mousedown', refreshBounds, true);
       container.removeEventListener('touchstart', refreshBounds, true);
+      ro?.disconnect();
       cg.destroy();
       apiRef.current = null;
     };

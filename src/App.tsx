@@ -24,10 +24,13 @@ import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { SettingsView } from './components/SettingsView';
 import { TacticsView } from './components/TacticsView';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { KidsApp } from './kids/KidsApp';
+import { loadKidsMode, saveKidsMode } from './kids/kidsStorage';
 
 type Tab = 'dashboard' | 'drill' | 'tactics' | 'explorer' | 'guide' | 'settings';
 
 export function App() {
+  const [kidsMode, setKidsMode] = useState<boolean>(loadKidsMode);
   const [profileState, setProfileState] = useState<{
     profiles: UserProfile[];
     activeProfileId: string;
@@ -105,8 +108,15 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = t('Skákbyrjanir', 'Opening Driller');
-  }, [language, t]);
+    if (!kidsMode) {
+      document.title = t('Skákbyrjanir', 'Opening Driller');
+    }
+  }, [language, t, kidsMode]);
+
+  const toggleKidsMode = (enabled: boolean) => {
+    saveKidsMode(enabled);
+    setKidsMode(enabled);
+  };
 
   const changeLanguage = (value: Language) => {
     setLanguage(value);
@@ -388,7 +398,7 @@ export function App() {
         </div>
 
         {needsSetup ? (
-          <nav className="nav-tabs">
+          <nav className="nav-tabs nav-tabs-setup">
             <button
               className={`nav-tab ${!showWelcomeGuide ? 'active' : ''}`}
               onClick={() => setShowWelcomeGuide(false)}
@@ -403,7 +413,7 @@ export function App() {
             </button>
           </nav>
         ) : (
-          <nav className="nav-tabs">
+          <nav className="nav-tabs nav-tabs-main">
             <button
               className={`nav-tab ${tab === 'dashboard' ? 'active' : ''}`}
               onClick={() => {
@@ -452,6 +462,26 @@ export function App() {
           </nav>
         )}
         <div className="topbar-actions">
+          {!needsSetup && (
+            <button
+              type="button"
+              className={`nav-tab mobile-guide-btn ${tab === 'guide' ? 'active' : ''}`}
+              onClick={() => setTab('guide')}
+              title={t('Hvernig virkar?', 'How it works')}
+              aria-label={t('Hvernig virkar?', 'How it works')}
+            >
+              <BookOpen size={17} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="kids-mode-launch-btn"
+            onClick={() => toggleKidsMode(true)}
+            title={t('Opna Skákævintýri (Krakkahamur)', 'Open Chess Adventure (Kids Mode)')}
+          >
+            <span>⭐</span>
+            <span className="kids-mode-launch-label">{t('Krakkahamur', 'Kids Mode')}</span>
+          </button>
           <ProfileSwitcher
             profiles={profiles}
             activeProfile={activeProfile}
@@ -643,9 +673,87 @@ export function App() {
         )}
       </main>
 
+      {!needsSetup && (
+        <nav className="mobile-bottom-nav" aria-label={t('Aðalvalmynd', 'Main navigation')}>
+          <button
+            type="button"
+            className={`mobile-nav-item ${tab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('dashboard');
+              refreshDashboard();
+            }}
+          >
+            <span className="mobile-nav-icon">
+              <LayoutDashboard size={20} />
+            </span>
+            <span className="mobile-nav-label">{t('Yfirlit', 'Home')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${tab === 'drill' ? 'active' : ''}`}
+            onClick={() => setTab('drill')}
+          >
+            <span className="mobile-nav-icon">
+              <Swords size={20} />
+              {totalDue > 0 && (
+                <span className="mobile-nav-badge">{totalDue > 99 ? '99+' : totalDue}</span>
+              )}
+            </span>
+            <span className="mobile-nav-label">{t('Æfa', 'Drill')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${tab === 'tactics' ? 'active' : ''}`}
+            onClick={() => setTab('tactics')}
+          >
+            <span className="mobile-nav-icon">
+              <Zap size={20} />
+              {tacticsSummary.due > 0 && (
+                <span className="mobile-nav-badge">
+                  {tacticsSummary.due > 99 ? '99+' : tacticsSummary.due}
+                </span>
+              )}
+            </span>
+            <span className="mobile-nav-label">{t('Taktík', 'Tactics')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${tab === 'explorer' ? 'active' : ''}`}
+            onClick={() => setTab('explorer')}
+          >
+            <span className="mobile-nav-icon">
+              <Compass size={20} />
+            </span>
+            <span className="mobile-nav-label">{t('Kanna', 'Explore')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mobile-nav-item ${tab === 'settings' ? 'active' : ''}`}
+            onClick={() => setTab('settings')}
+          >
+            <span className="mobile-nav-icon">
+              <SettingsIcon size={20} />
+            </span>
+            <span className="mobile-nav-label">{t('Stillingar', 'Settings')}</span>
+          </button>
+        </nav>
+      )}
+
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
+
+  if (kidsMode) {
+    return (
+      <LanguageContext.Provider value={language}>
+        <KidsApp onExitKidsMode={() => toggleKidsMode(false)} />
+      </LanguageContext.Provider>
+    );
+  }
 
   return <LanguageContext.Provider value={language}>{layout}</LanguageContext.Provider>;
 }

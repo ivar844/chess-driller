@@ -101,7 +101,7 @@ export function OpeningCatalogPanel({
             {t('Veldu byrjun til að bæta henni í æfingatréð með algengustu andsvörunum.', 'Choose an opening to add it to your repertoire with common replies.')}
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="pill-group">
             <button
               className={`pill ${color === 'w' ? 'active' : ''}`}

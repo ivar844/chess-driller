@@ -6,12 +6,15 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Eye,
   Flame,
   Lightbulb,
   Play,
   SkipForward,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
   X,
@@ -143,6 +146,7 @@ export function DrillView({
   const [prefixLine, setPrefixLine] = useState<string[] | null>(initialPrefixLine);
   const [focusRequest, setFocusRequest] = useState<DrillFocusRequest | null>(initialFocusRequest);
   const [muted, setMuted] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   const [currentCard, setCurrentCard] = useState<RepertoireEntry | null>(null);
   const [fen, setFen] = useState<string>(new Chess().fen());
@@ -806,10 +810,50 @@ export function DrillView({
     slow: t('Hægt', 'Slow'),
   };
 
+  const mobileFilterLabel = isFocusedDrill && focusRequest
+    ? focusRequest.label[language]
+    : prefixLine && prefixLine.length > 0
+      ? formatLine(prefixLine)
+      : openingFilter === 'ALL'
+        ? t('Allar byrjanir', 'All openings')
+        : openingLabel(openingFilter, language);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Top controls */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="mobile-filter-bar">
+          <div className="mobile-filter-summary">
+            <span>{color === 'w' ? '♔' : '♚'}</span>
+            <span className="mobile-filter-summary-text">{mobileFilterLabel}</span>
+            {mode === 'due' && dueCount > 0 && (
+              <span className="tag tag-green">{dueCount}</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setMuted((m) => !m)}
+              title={t('Hljóð', 'Sound')}
+              aria-label={t('Hljóð', 'Sound')}
+            >
+              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${mobileControlsOpen ? 'btn-blue' : ''}`}
+              onClick={() => setMobileControlsOpen((v) => !v)}
+              aria-expanded={mobileControlsOpen}
+            >
+              <SlidersHorizontal size={14} />
+              {t('Sía', 'Filter')}
+              {mobileControlsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+          </div>
+        </div>
+
+        <div className={`mobile-collapsible-body ${mobileControlsOpen ? 'open' : ''}`}>
         <div
           style={{
             display: 'flex',
@@ -1023,6 +1067,7 @@ export function DrillView({
             )}
           </div>
         )}
+        </div>
       </div>
 
       {entries.length === 0 ? (
@@ -1148,9 +1193,9 @@ export function DrillView({
           </div>
 
           {/* Right drill panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="drill-side-panel">
             {/* Session stats */}
-            <div className="grid-3">
+            <div className="drill-stats-row">
               <div className="card" style={{ padding: 12 }}>
                 <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Réttar án hjálpar', 'Correct without help')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1172,7 +1217,7 @@ export function DrillView({
             </div>
 
             {/* Active feedback banner */}
-            <div className={`feedback-banner ${feedback.kind}`}>
+            <div className={`feedback-banner drill-feedback ${feedback.kind}`}>
               <div style={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 7 }}>
                 {isLearnPreview && <BookOpen size={16} style={{ color: 'var(--blue)' }} />}
                 {feedback.title[language]}
@@ -1185,8 +1230,8 @@ export function DrillView({
             </div>
 
             {/* Action buttons & card details */}
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="card drill-actions-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="drill-action-buttons">
                 <button className="btn" onClick={() => showAssistance(false)} disabled={!waitingUser || isLearnPreview}>
                   <Lightbulb size={15} /> {t('Vísbending', 'Hint')}
                 </button>

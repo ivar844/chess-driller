@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Award,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   ExternalLink,
   Eye,
@@ -15,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   SkipForward,
+  SlidersHorizontal,
   Square as StopIcon,
   Trash2,
   Volume2,
@@ -111,6 +114,7 @@ export function TacticsView({
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [showMotifHint, setShowMotifHint] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState<boolean>(false);
 
   const [currentPuzzle, setCurrentPuzzle] = useState<TacticPuzzle | null>(null);
   const [fen, setFen] = useState<string>(new Chess().fen());
@@ -668,10 +672,53 @@ export function TacticsView({
         )
       : 0;
 
+  const showMobileControls =
+    mobileControlsOpen || tacticsStore.puzzles.length === 0 || scanning;
+  const mobileTacticsLabel =
+    motifFilter === 'ALL'
+      ? mode === 'unsolved'
+        ? t('Óleystar taktíkur', 'Unsolved tactics')
+        : mode === 'missed'
+          ? t('Með villu', 'Missed tactics')
+          : t('Allar taktíkur', 'All tactics')
+      : motifLabel(motifFilter, language);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Scanner & summary card */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {tacticsStore.puzzles.length > 0 && (
+          <div className="mobile-filter-bar">
+            <div className="mobile-filter-summary">
+              <Zap size={16} style={{ color: 'var(--warn)', flexShrink: 0 }} />
+              <span className="mobile-filter-summary-text">{mobileTacticsLabel}</span>
+              <span className="tag tag-green">{unsolvedCount}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setMuted((m) => !m)}
+                title={t('Hljóð', 'Sound')}
+                aria-label={t('Hljóð', 'Sound')}
+              >
+                {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${showMobileControls ? 'btn-blue' : ''}`}
+                onClick={() => setMobileControlsOpen((v) => !v)}
+                aria-expanded={showMobileControls}
+              >
+                <SlidersHorizontal size={14} />
+                {t('Skanna & síur', 'Scan & filter')}
+                {showMobileControls ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className={`mobile-collapsible-body ${showMobileControls ? 'open' : ''}`}>
         <div
           style={{
             display: 'flex',
@@ -804,7 +851,7 @@ export function TacticsView({
         )}
 
         {/* Summary metrics */}
-        <div className="grid-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <div className="grid-3 tactics-summary-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
           <div className="metric-mini">
             <div className="val">{tacticsStore.puzzles.length}</div>
             <div className="lbl">{t('Fundnar taktíkur', 'Found tactics')}</div>
@@ -826,11 +873,12 @@ export function TacticsView({
             <div className="lbl">{t('Skannaðar skákir', 'Scanned games')}</div>
           </div>
         </div>
+        </div>
       </div>
 
       {/* Filters bar */}
       {tacticsStore.puzzles.length > 0 && (
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className={`card mobile-collapsible-body ${showMobileControls ? 'open' : ''}`} style={{ gap: 10 }}>
           <div
             style={{
               display: 'flex',
@@ -1017,9 +1065,9 @@ export function TacticsView({
             )}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="drill-side-panel">
             {/* Session stats */}
-            <div className="grid-3">
+            <div className="drill-stats-row">
               <div className="card" style={{ padding: 12 }}>
                 <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Leystar án hjálpar', 'Solved cleanly')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1041,7 +1089,7 @@ export function TacticsView({
             </div>
 
             {/* Feedback banner */}
-            <div className={`feedback-banner ${feedback.kind}`}>
+            <div className={`feedback-banner drill-feedback ${feedback.kind}`}>
               <div style={{ fontWeight: 700, fontSize: '1rem' }}>{feedback.title[language]}</div>
               {feedback.detail && (
                 <div className="muted" style={{ color: 'var(--text)' }}>
@@ -1051,8 +1099,8 @@ export function TacticsView({
             </div>
 
             {/* Action buttons & puzzle metadata */}
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="card drill-actions-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className={`drill-action-buttons ${puzzleSolved ? 'single-action' : ''}`}>
                 {puzzleSolved ? (
                   <button
                     className="btn btn-primary"
