@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { RefreshCw, Sparkles, Upload } from 'lucide-react';
+import { ArrowRight, BookOpen, Lock, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import type { TimeClass } from '../../shared/types';
 import type { BackupPayload } from '../engine/storage';
 
@@ -14,6 +14,7 @@ interface WelcomeScreenProps {
     autoBuild: boolean;
   }) => Promise<void>;
   onImportBackup: (payload: BackupPayload) => Promise<void>;
+  onOpenGuide: () => void;
   statusText: string | null;
 }
 
@@ -33,6 +34,7 @@ const TIME_CLASS_OPTIONS: Array<{
 export function WelcomeScreen({
   onSetupComplete,
   onImportBackup,
+  onOpenGuide,
   statusText,
 }: WelcomeScreenProps) {
   const [platform, setPlatform] = useState<PlatformChoice>('chesscom');
@@ -114,7 +116,7 @@ export function WelcomeScreen({
   );
 
   return (
-    <div style={{ maxWidth: 600, margin: '32px auto' }}>
+    <div className="welcome-grid">
       <div className="card" style={{ padding: 28 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
           <div className="brand-icon" style={{ width: 42, height: 42, fontSize: '1.5rem' }}>
@@ -305,6 +307,99 @@ export function WelcomeScreen({
             onClick={() => fileRef.current?.click()}
           >
             <Upload size={14} /> Hlaða inn afriti (JSON)
+          </button>
+        </div>
+      </div>
+
+      {/* How it works panel */}
+      <div className="card" style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div>
+          <span className="tag tag-green" style={{ marginBottom: 8 }}>
+            <BookOpen size={12} /> Hvernig virkar síðan?
+          </span>
+          <h2 style={{ margin: '6px 0 6px', fontSize: '1.22rem' }}>
+            Byggt á þínum eigin skákum — ekki bara þurrum bókum
+          </h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Í stað þess að æfa langar meistaralínur sem þú mætir aldrei, finnur forritið hvað
+            andstæðingar leika raunverulega gegn þér og kennir þér bestu svörin.
+          </p>
+        </div>
+
+        <div className="step-list">
+          <div className="step-item">
+            <div className="step-num">1</div>
+            <div>
+              <strong>Sækir skákirnar þínar sjálfkrafa</strong>
+              <div className="muted">
+                Tengist opinbera API-inu hjá Chess.com og/eða Lichess og býr til yfirlit yfir
+                algengustu byrjanirnar þínar.
+              </div>
+            </div>
+          </div>
+
+          <div className="step-item">
+            <div className="step-num">2</div>
+            <div>
+              <strong>Finnur stærstu „lekana“</strong>
+              <div className="muted">
+                Bendir á stöður sem koma oft upp í skákunum þínum en þar sem árangurinn þinn er
+                undir 47%.
+              </div>
+            </div>
+          </div>
+
+          <div className="step-item">
+            <div className="step-num">3</div>
+            <div>
+              <strong>Smíðar hagnýtt repertoire (Human + Stockfish)</strong>
+              <div className="muted">
+                Velur sjálfgefið góða og eðlilega leiki (innan ~0.4 frá besta vélleik) sem auðvelt
+                er að muna — og sýnir líka topp 5 Stockfish tillögur.
+              </div>
+            </div>
+          </div>
+
+          <div className="step-item">
+            <div className="step-num">4</div>
+            <div>
+              <strong>Æfir á borðinu með SM-2 endurtekningu</strong>
+              <div className="muted">
+                Sama snjalla upprifjunarkerfi og Anki/ChessBook: stöður sem þú kannt vel koma
+                sjaldnar, en erfiðar stöður birtast oftar þar til þú kannt þær utan að.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            padding: '12px 14px',
+            borderRadius: 10,
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: '0.84rem',
+          }}
+        >
+          <Lock size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <span className="muted">
+            <strong style={{ color: 'var(--text)' }}>100% í þínum vafra:</strong> Enginn bakendi,
+            ekkert lykilorð og engin innskráning. Hægt er að taka JSON afrit til að færa á milli
+            tölvu og síma.
+          </span>
+        </div>
+
+        <div style={{ marginTop: 'auto' }}>
+          <button
+            type="button"
+            className="btn btn-blue"
+            style={{ width: '100%' }}
+            onClick={onOpenGuide}
+          >
+            <BookOpen size={15} /> Lesa ítarlegar leiðbeiningar <ArrowRight size={15} />
           </button>
         </div>
       </div>

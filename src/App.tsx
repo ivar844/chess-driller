@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Compass, LayoutDashboard, Settings as SettingsIcon, Swords } from 'lucide-react';
+import { BookOpen, Compass, LayoutDashboard, Settings as SettingsIcon, Swords } from 'lucide-react';
 import type {
   DashboardData,
   ProgressStore,
@@ -13,13 +13,15 @@ import type { BackupPayload } from './engine/storage';
 import { DashboardView } from './components/DashboardView';
 import { DrillView } from './components/DrillView';
 import { ExplorerView } from './components/ExplorerView';
+import { GuideView } from './components/GuideView';
 import { SettingsView } from './components/SettingsView';
 import { WelcomeScreen } from './components/WelcomeScreen';
 
-type Tab = 'dashboard' | 'drill' | 'explorer' | 'settings';
+type Tab = 'dashboard' | 'drill' | 'explorer' | 'guide' | 'settings';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [showWelcomeGuide, setShowWelcomeGuide] = useState(false);
   const [ready, setReady] = useState(false);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [repertoire, setRepertoire] = useState<RepertoireStore>({ white: {}, black: {} });
@@ -226,7 +228,22 @@ export function App() {
           <span>Skákbyrjanir</span>
         </div>
 
-        {!needsSetup && (
+        {needsSetup ? (
+          <nav className="nav-tabs">
+            <button
+              className={`nav-tab ${!showWelcomeGuide ? 'active' : ''}`}
+              onClick={() => setShowWelcomeGuide(false)}
+            >
+              Uppsetning
+            </button>
+            <button
+              className={`nav-tab ${showWelcomeGuide ? 'active' : ''}`}
+              onClick={() => setShowWelcomeGuide(true)}
+            >
+              <BookOpen size={16} /> Hvernig virkar?
+            </button>
+          </nav>
+        ) : (
           <nav className="nav-tabs">
             <button
               className={`nav-tab ${tab === 'dashboard' ? 'active' : ''}`}
@@ -251,6 +268,12 @@ export function App() {
               <Compass size={16} /> Kanna &amp; Smíða
             </button>
             <button
+              className={`nav-tab ${tab === 'guide' ? 'active' : ''}`}
+              onClick={() => setTab('guide')}
+            >
+              <BookOpen size={16} /> Hvernig virkar?
+            </button>
+            <button
               className={`nav-tab ${tab === 'settings' ? 'active' : ''}`}
               onClick={() => setTab('settings')}
             >
@@ -262,11 +285,19 @@ export function App() {
 
       <main className="main-content">
         {needsSetup ? (
-          <WelcomeScreen
-            onSetupComplete={handleWelcomeSetup}
-            onImportBackup={handleImportBackup}
-            statusText={statusText}
-          />
+          showWelcomeGuide ? (
+            <GuideView
+              isConfigured={false}
+              onBackToWelcome={() => setShowWelcomeGuide(false)}
+            />
+          ) : (
+            <WelcomeScreen
+              onSetupComplete={handleWelcomeSetup}
+              onImportBackup={handleImportBackup}
+              onOpenGuide={() => setShowWelcomeGuide(true)}
+              statusText={statusText}
+            />
+          )
         ) : (
           <>
             {statusText && (
@@ -316,6 +347,16 @@ export function App() {
                 onDrillBranch={drillBranch}
                 onNotify={notify}
                 onGoSettings={() => setTab('settings')}
+              />
+            )}
+
+            {tab === 'guide' && (
+              <GuideView
+                isConfigured
+                onNavigate={(nextTab) => {
+                  setTab(nextTab);
+                  if (nextTab === 'dashboard') refreshDashboard();
+                }}
               />
             )}
 
