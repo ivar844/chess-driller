@@ -10,12 +10,15 @@ import { playKidsSound } from './kidsAudio';
 import {
   findBlackAttackersInPosition,
   findBlackCapturersOfSquare,
+  findOpponentMateIn1,
   isFreeCaptureMove,
   PIECE_VALUES,
   pieceNameAccusativeDefiniteIs,
   pieceNameCapDefiniteIs,
-  pieceNameDefiniteIs,
   pieceNameEn,
+  piecePossessiveAccIs,
+  piecePossessiveCapNomIs,
+  piecePronounDatIs,
 } from './kidsChessHelpers';
 import {
   generateRandomFreeFoodPuzzle,
@@ -187,6 +190,17 @@ export function KidsPuzzleGame({
         return;
       }
 
+      if (check.allowsMate) {
+        failAttempt(
+          t(
+            'Úps! Ef þú leikur þarna getur svartur gefið þér skákmát! Prófaðu annan leik.',
+            'Oops! That lets Black give checkmate! Try another move.',
+          ),
+          [{ orig: check.allowsMate.from, dest: check.allowsMate.to, brush: 'red' }],
+        );
+        return;
+      }
+
       if (check.isCapture && !check.isFree && check.recapturer) {
         const capNameIs = pieceNameCapDefiniteIs(check.recapturer.piece);
         const capNameEn = pieceNameEn(check.recapturer.piece);
@@ -211,6 +225,18 @@ export function KidsPuzzleGame({
     }
 
     // kind === 'save-piece'
+    const mateReply = findOpponentMateIn1(chess.fen());
+    if (mateReply) {
+      failAttempt(
+        t(
+          'Úps! Þessi leikur skilur kónginn þinn eftir í máthættu! Prófaðu annan öruggan reit.',
+          'Oops! That move leaves your King open to checkmate! Try another safe square.',
+        ),
+        [{ orig: mateReply.from, dest: mateReply.to, brush: 'red' }],
+      );
+      return;
+    }
+
     const endangeredSq = puzzle.endangeredSquare as Square | undefined;
     const blackReplies = chess.moves({ verbose: true });
 
@@ -266,11 +292,12 @@ export function KidsPuzzleGame({
           whiteRecaps.length === 0 || targetVal > PIECE_VALUES[worst.piece];
 
         if (stillLosing) {
-          const pieceIs = targetPiece ? pieceNameCapDefiniteIs(targetPiece.type) : 'Maðurinn';
+          const pieceNomIs = targetPiece ? piecePossessiveCapNomIs(targetPiece.type) : 'Maðurinn þinn';
+          const pronounIs = targetPiece ? piecePronounDatIs(targetPiece.type) : 'honum';
           const pieceEn = targetPiece ? pieceNameEn(targetPiece.type) : 'piece';
           failAttempt(
             t(
-              `Passaðu! ${pieceIs} þinn er enn í hættu! Bjargaðu honum!`,
+              `Passaðu! ${pieceNomIs} er enn í hættu! Bjargaðu ${pronounIs}!`,
               `Watch out! Your ${pieceEn} is still in danger! Save it!`,
             ),
             [{ orig: worst.from as Key, dest: endangeredSq as Key, brush: 'red' }],
@@ -297,11 +324,11 @@ export function KidsPuzzleGame({
       if (attackers.length > 0) {
         setAlertShapes([{ orig: attackers[0].from, dest: puzzle.endangeredSquare, brush: 'red' }]);
         const piece = new Chess(currentFen).get(puzzle.endangeredSquare as Square);
-        const nameIs = piece ? pieceNameDefiniteIs(piece.type) : 'maðurinn';
+        const targetIs = piece ? piecePossessiveAccIs(piece.type) : 'manninn þinn';
         setFeedback({
           kind: 'neutral',
           text: t(
-            `Rauða örin sýnir hver ræðst á ${nameIs} þinn! Smelltu aftur á Hjálp fyrir öruggan reit.`,
+            `Rauða örin sýnir hver ræðst á ${targetIs}! Smelltu aftur á Hjálp fyrir öruggan reit.`,
             'The red arrow shows who attacks your piece! Tap Hint again for a safe square.',
           ),
         });

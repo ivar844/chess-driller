@@ -3,6 +3,7 @@ import type { Key } from 'chessground/types';
 import {
   findBlackAttackersInPosition,
   findBlackCapturersOfSquare,
+  hasOpponentMateIn1,
   isFreeCaptureMove,
   PIECE_VALUES,
 } from './kidsChessHelpers';
@@ -63,7 +64,7 @@ export const FREE_FOOD_PUZZLES: KidsPuzzle[] = [
   {
     id: 'ff-5',
     kind: 'free-food',
-    fen: '6k1/5ppp/8/8/3n4/2P5/5PPP/6K1 w - - 0 1',
+    fen: '6k1/5ppp/8/8/3n4/2P3NP/5PP1/6K1 w - - 0 1',
     hintFrom: 'c3',
     hintTo: 'd4',
     promptIs: 'Peðið þitt getur étið ókeypis riddara á ská!',
@@ -81,7 +82,7 @@ export const FREE_FOOD_PUZZLES: KidsPuzzle[] = [
   {
     id: 'ff-7',
     kind: 'free-food',
-    fen: '6k1/6pp/8/1b3p2/4r3/8/4QPPP/6K1 w - - 0 1',
+    fen: '6k1/6pp/8/1b3p2/4r3/7P/4QPP1/6K1 w - - 0 1',
     hintFrom: 'e2',
     hintTo: 'b5',
     promptIs: 'Passaðu þig! Annar maðurinn er varinn, en hinn er ókeypis!',
@@ -99,7 +100,7 @@ export const FREE_FOOD_PUZZLES: KidsPuzzle[] = [
   {
     id: 'ff-9',
     kind: 'free-food',
-    fen: '6k1/5ppp/4r3/5b2/3N4/8/5PPP/6K1 w - - 0 1',
+    fen: '6k1/5ppp/4n3/5b2/3N4/1B5P/5PP1/6K1 w - - 0 1',
     hintFrom: 'd4',
     hintTo: 'f5',
     promptIs: 'Riddarinn ræðst á tvo menn — taktu þann sem er ókeypis!',
@@ -148,7 +149,7 @@ export const SAVE_PIECE_PUZZLES: KidsPuzzle[] = [
   {
     id: 'sp-2',
     kind: 'save-piece',
-    fen: '6k1/5ppp/3r4/8/8/3Q4/5PPP/6K1 w - - 0 1',
+    fen: '6k1/4pppp/3r4/8/8/3Q3P/5PP1/6K1 w - - 0 1',
     endangeredSquare: 'd3',
     hintFrom: 'd3',
     hintTo: 'c3',
@@ -178,37 +179,37 @@ export const SAVE_PIECE_PUZZLES: KidsPuzzle[] = [
   {
     id: 'sp-5',
     kind: 'save-piece',
-    fen: '6k1/5ppp/7b/2r5/8/4Q3/5PPP/6K1 w - - 0 1',
+    fen: '6k1/5pp1/1p5b/2r4p/8/4Q2P/5PP1/6K1 w - - 0 1',
     endangeredSquare: 'e3',
     hintFrom: 'e3',
-    hintTo: 'e1',
+    hintTo: 'd3',
     promptIs: 'Passaðu þig á báðum óvinamönnunum! Finndu alveg öruggan reit fyrir drottninguna.',
     promptEn: 'Watch out for BOTH enemy pieces! Find a totally safe square for your Queen.',
   },
   {
     id: 'sp-6',
     kind: 'save-piece',
-    fen: '6k1/5ppp/1b6/8/3R4/8/2r2PPP/6K1 w - - 0 1',
+    fen: '6k1/2r2pp1/1b5p/8/3R4/7P/1B3PP1/6K1 w - - 0 1',
     endangeredSquare: 'd4',
     hintFrom: 'd4',
-    hintTo: 'd1',
+    hintTo: 'd2',
     promptIs: 'Biskupinn sér hrókinn þinn! Passaðu líka svarta hrókinn þegar þú flýrð!',
     promptEn: 'The Bishop sees your Rook! Watch the Black Rook too when escaping!',
   },
   {
     id: 'sp-7',
     kind: 'save-piece',
-    fen: '6k1/5ppp/8/1q6/8/3B4/5PPP/6K1 w - - 0 1',
+    fen: '6k1/5ppp/8/7Q/8/1q1B3P/5PP1/6K1 w - - 0 1',
     endangeredSquare: 'd3',
     hintFrom: 'd3',
-    hintTo: 'c2',
+    hintTo: 'e2',
     promptIs: 'Svarta drottningin eltir biskupinn þinn! Finndu öruggan reit!',
     promptEn: 'The Black Queen is chasing your Bishop! Find a safe square!',
   },
   {
     id: 'sp-8',
     kind: 'save-piece',
-    fen: '6k1/5ppp/2r5/6b1/2N5/8/5PPP/6K1 w - - 0 1',
+    fen: '6k1/5pp1/2r4p/6b1/2N5/7P/5PP1/4R1K1 w - - 0 1',
     endangeredSquare: 'c4',
     hintFrom: 'c4',
     hintTo: 'b2',
@@ -289,8 +290,8 @@ export const MATE_IN_1_PUZZLES: KidsPuzzle[] = [
     fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
     hintFrom: 'h5',
     hintTo: 'f7',
-    promptIs: 'Skólamátið! Biskupinn hjálpar drottningunni á f7!',
-    promptEn: 'Scholar’s Mate! Your Bishop helps the Queen on f7!',
+    promptIs: 'Skólamátið! Biskupinn hjálpar drottningunni að gefa mát!',
+    promptEn: 'Scholar’s Mate! Your Bishop helps the Queen deliver checkmate!',
   },
   {
     id: 'm1-7',
@@ -316,8 +317,8 @@ export const MATE_IN_1_PUZZLES: KidsPuzzle[] = [
     fen: '6k1/6pp/5P2/8/8/8/6Q1/6K1 w - - 0 1',
     hintFrom: 'g2',
     hintTo: 'g7',
-    promptIs: 'Mát í 1! Peðið þitt á f6 ver drottninguna!',
-    promptEn: 'Mate in 1! Your Pawn on f6 protects the Queen!',
+    promptIs: 'Mát í 1! Peðið þitt ver drottninguna!',
+    promptEn: 'Mate in 1! Your Pawn protects the Queen!',
   },
   {
     id: 'm1-10',
@@ -367,24 +368,13 @@ export const MATE_IN_1_PUZZLES: KidsPuzzle[] = [
   {
     id: 'm1-15',
     kind: 'mate-in-1',
-    fen: 'r4rk1/5ppp/8/8/8/2B5/5PPP/3R2K1 w - - 0 1',
-    hintFrom: 'd1',
-    hintTo: 'd8',
-    promptIs: 'Mát í 1! Nei bíddu — er það hrókurinn á d8? Já, ef við horfum vel!',
-    promptEn: 'Mate in 1! Check carefully!',
+    fen: '5rk1/6pp/8/5N2/8/8/6Q1/6K1 w - - 0 1',
+    hintFrom: 'g2',
+    hintTo: 'g7',
+    promptIs: 'Mát í 1! Riddarinn hjálpar drottningunni!',
+    promptEn: 'Mate in 1! Your Knight helps the Queen!',
   },
 ];
-
-// Replace m1-15 with a clean Bishop + Queen mate (in m1-15 above, r4rk1 has Rf8/Ra8 which can capture Rd8!)
-MATE_IN_1_PUZZLES[14] = {
-  id: 'm1-15',
-  kind: 'mate-in-1',
-  fen: '5rk1/6pp/8/5N2/8/8/6Q1/6K1 w - - 0 1',
-  hintFrom: 'g2',
-  hintTo: 'g7',
-  promptIs: 'Mát í 1! Riddarinn hjálpar drottningunni!',
-  promptEn: 'Mate in 1! Your Knight helps the Queen!',
-};
 
 export function getCuratedPuzzles(kind: KidsPuzzleKind): KidsPuzzle[] {
   if (kind === 'free-food') return FREE_FOOD_PUZZLES;
@@ -419,18 +409,18 @@ export function generateRandomFreeFoodPuzzle(seq: number): KidsPuzzle | null {
     const chess = new Chess();
     chess.clear();
 
-    // Place kings safely in corners
+    // Place kings safely in corners (with luft on h3 so back-rank mates never happen randomly)
     chess.put({ type: 'k', color: 'w' }, 'g1');
     chess.put({ type: 'p', color: 'w' }, 'f2');
     chess.put({ type: 'p', color: 'w' }, 'g2');
-    chess.put({ type: 'p', color: 'w' }, 'h2');
+    chess.put({ type: 'p', color: 'w' }, 'h3');
 
     chess.put({ type: 'k', color: 'b' }, 'g8');
     chess.put({ type: 'p', color: 'b' }, 'f7');
     chess.put({ type: 'p', color: 'b' }, 'g7');
     chess.put({ type: 'p', color: 'b' }, 'h7');
 
-    const occupied = new Set<Square>(['g1', 'f2', 'g2', 'h2', 'g8', 'f7', 'g7', 'h7']);
+    const occupied = new Set<Square>(['g1', 'f2', 'g2', 'h3', 'g8', 'f7', 'g7', 'h7']);
     const middleSquares = ALL_SQUARES.filter(
       (sq) => !occupied.has(sq) && sq[1] !== '1' && sq[1] !== '8',
     );
@@ -507,14 +497,14 @@ export function generateRandomSavePiecePuzzle(seq: number): KidsPuzzle | null {
     chess.put({ type: 'k', color: 'w' }, 'g1');
     chess.put({ type: 'p', color: 'w' }, 'f2');
     chess.put({ type: 'p', color: 'w' }, 'g2');
-    chess.put({ type: 'p', color: 'w' }, 'h2');
+    chess.put({ type: 'p', color: 'w' }, 'h3');
 
     chess.put({ type: 'k', color: 'b' }, 'g8');
     chess.put({ type: 'p', color: 'b' }, 'f7');
     chess.put({ type: 'p', color: 'b' }, 'g7');
     chess.put({ type: 'p', color: 'b' }, 'h7');
 
-    const occupied = new Set<Square>(['g1', 'f2', 'g2', 'h2', 'g8', 'f7', 'g7', 'h7']);
+    const occupied = new Set<Square>(['g1', 'f2', 'g2', 'h3', 'g8', 'f7', 'g7', 'h7']);
     const middleSquares = ALL_SQUARES.filter(
       (sq) => !occupied.has(sq) && sq[1] !== '1' && sq[1] !== '8',
     );
@@ -550,6 +540,7 @@ export function generateRandomSavePiecePuzzle(seq: number): KidsPuzzle | null {
     const safeMoves = heroMoves.filter((m) => {
       const next = new Chess(fen);
       next.move({ from: m.from, to: m.to, promotion: 'q' });
+      if (hasOpponentMateIn1(next.fen())) return false;
       const caps = findBlackCapturersOfSquare(next, m.to);
       if (caps.length === 0) return true;
       // Only safe if none can profitably take

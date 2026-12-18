@@ -66,6 +66,46 @@ export function pieceNameDativeDefiniteIs(type: PieceSymbol): string {
   }
 }
 
+export function piecePossessiveNomIs(type: PieceSymbol): string {
+  if (type === 'q') return 'drottningin þín';
+  if (type === 'p') return 'peðið þitt';
+  return `${pieceNameDefiniteIs(type)} þinn`;
+}
+
+export function piecePossessiveCapNomIs(type: PieceSymbol): string {
+  const s = piecePossessiveNomIs(type);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+export function piecePossessiveAccIs(type: PieceSymbol): string {
+  if (type === 'q') return 'drottninguna þína';
+  if (type === 'p') return 'peðið þitt';
+  return `${pieceNameAccusativeDefiniteIs(type)} þinn`;
+}
+
+export function piecePronounDatIs(type: PieceSymbol): string {
+  if (type === 'q') return 'henni';
+  if (type === 'p') return 'því';
+  return 'honum';
+}
+
+export function findOpponentMateIn1(fenAfterMove: string): { from: Key; to: Key } | null {
+  const chess = new Chess(fenAfterMove);
+  const replies = chess.moves({ verbose: true });
+  for (const m of replies) {
+    const test = new Chess(fenAfterMove);
+    test.move(m);
+    if (test.isCheckmate()) {
+      return { from: m.from as Key, to: m.to as Key };
+    }
+  }
+  return null;
+}
+
+export function hasOpponentMateIn1(fenAfterMove: string): boolean {
+  return findOpponentMateIn1(fenAfterMove) !== null;
+}
+
 export function pieceNameEn(type: PieceSymbol): string {
   switch (type) {
     case 'q':
@@ -152,11 +192,22 @@ export function isFreeCaptureMove(
   isFree: boolean;
   capturedPiece?: PieceSymbol;
   recapturer?: { from: Key; piece: PieceSymbol };
+  allowsMate?: { from: Key; to: Key };
 } {
   const chess = new Chess(fen);
   const move = chess.move({ from, to, promotion: 'q' });
   if (!move) return { isCapture: false, isFree: false };
   if (!move.captured) return { isCapture: false, isFree: false };
+
+  const mateReply = findOpponentMateIn1(chess.fen());
+  if (mateReply) {
+    return {
+      isCapture: true,
+      isFree: false,
+      capturedPiece: move.captured,
+      allowsMate: mateReply,
+    };
+  }
 
   const recapturers = findBlackCapturersOfSquare(chess, to);
   if (recapturers.length === 0) {

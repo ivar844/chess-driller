@@ -1,3 +1,6 @@
+import type { KidsBotId } from './KidsBotGame';
+import type { KidsBeltId, KidsLessonPackId } from './lessonData';
+
 export interface KidSticker {
   id: string;
   emoji: string;
@@ -21,40 +24,69 @@ export const KID_STICKERS: KidSticker[] = [
   { id: 'crown', emoji: '👑', nameIs: 'Skákmeistari', nameEn: 'Chess Master', starsRequired: 100 },
 ];
 
-export type KidsGameId = 'star-hunt' | 'free-food' | 'save-piece' | 'mate-in-1' | 'boss';
+export type KidsGameId =
+  | 'star-hunt'
+  | 'free-food'
+  | 'save-piece'
+  | 'mate-in-1'
+  | 'boss'
+  | 'opening-coach'
+  | 'bots'
+  | `lesson:${KidsLessonPackId}`
+  | `exam:${KidsBeltId}`;
 
 export interface KidsProgress {
   stars: number;
   avatarId: string;
   muted: boolean;
+  selectedBelt: KidsBeltId;
   completedStarHunt: string[];
   completedFreeFood: string[];
   completedSavePiece: string[];
   completedMateIn1: string[];
+  completedLessons: string[];
+  earnedBelts: KidsBeltId[];
+  openingCoachWins: number;
   bossWins: {
+    queenRook: number;
     ladder: number;
     queen: number;
     pawnWar: number;
   };
+  botWins: Record<KidsBotId, number>;
   bestStreak: number;
 }
 
 const KIDS_STORAGE_KEY = 'skak-aevintyri:v1';
 const KIDS_MODE_KEY = 'chess-driller:kids-mode';
 
+const DEFAULT_BOT_WINS: Record<KidsBotId, number> = {
+  palli: 0,
+  runa: 0,
+  benni: 0,
+  halla: 0,
+  mani: 0,
+};
+
 const DEFAULT_PROGRESS: KidsProgress = {
   stars: 0,
   avatarId: 'puppy',
   muted: false,
+  selectedBelt: 1,
   completedStarHunt: [],
   completedFreeFood: [],
   completedSavePiece: [],
   completedMateIn1: [],
+  completedLessons: [],
+  earnedBelts: [],
+  openingCoachWins: 0,
   bossWins: {
+    queenRook: 0,
     ladder: 0,
     queen: 0,
     pawnWar: 0,
   },
+  botWins: { ...DEFAULT_BOT_WINS },
   bestStreak: 0,
 };
 
@@ -93,22 +125,41 @@ export function saveKidsMode(enabled: boolean): void {
 export function loadKidsProgress(): KidsProgress {
   try {
     const raw = window.localStorage.getItem(KIDS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PROGRESS, bossWins: { ...DEFAULT_PROGRESS.bossWins } };
+    if (!raw) {
+      return {
+        ...DEFAULT_PROGRESS,
+        bossWins: { ...DEFAULT_PROGRESS.bossWins },
+        botWins: { ...DEFAULT_BOT_WINS },
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<KidsProgress>;
+    const belt = parsed.selectedBelt;
     return {
       ...DEFAULT_PROGRESS,
       ...parsed,
+      selectedBelt: belt === 1 || belt === 2 || belt === 3 || belt === 4 ? belt : 1,
       completedStarHunt: Array.isArray(parsed.completedStarHunt) ? parsed.completedStarHunt : [],
       completedFreeFood: Array.isArray(parsed.completedFreeFood) ? parsed.completedFreeFood : [],
       completedSavePiece: Array.isArray(parsed.completedSavePiece) ? parsed.completedSavePiece : [],
       completedMateIn1: Array.isArray(parsed.completedMateIn1) ? parsed.completedMateIn1 : [],
+      completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
+      earnedBelts: Array.isArray(parsed.earnedBelts) ? parsed.earnedBelts : [],
+      openingCoachWins: typeof parsed.openingCoachWins === 'number' ? parsed.openingCoachWins : 0,
       bossWins: {
         ...DEFAULT_PROGRESS.bossWins,
         ...(parsed.bossWins ?? {}),
       },
+      botWins: {
+        ...DEFAULT_BOT_WINS,
+        ...(parsed.botWins ?? {}),
+      },
     };
   } catch {
-    return { ...DEFAULT_PROGRESS, bossWins: { ...DEFAULT_PROGRESS.bossWins } };
+    return {
+      ...DEFAULT_PROGRESS,
+      bossWins: { ...DEFAULT_PROGRESS.bossWins },
+      botWins: { ...DEFAULT_BOT_WINS },
+    };
   }
 }
 

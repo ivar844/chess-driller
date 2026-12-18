@@ -252,6 +252,329 @@
   box-shadow: 0 6px 0 #7c3aed;
 }
 
+.card-amber {
+  background: linear-gradient(135deg, #fde68a, #fef3c7);
+  border-color: #f59e0b;
+  box-shadow: 0 6px 0 #d97706;
+}
+
+.card-gold {
+  background: linear-gradient(135deg, #fef08a, #fed7aa);
+  border-color: #f59e0b;
+  box-shadow: 0 6px 0 #b45309;
+}
+
+.card-teal {
+  background: linear-gradient(135deg, #99f6e4, #ccfbf1);
+  border-color: #14b8a6;
+  box-shadow: 0 6px 0 #0f766e;
+}
+
+.card-indigo {
+  background: linear-gradient(135deg, #c7d2fe, #e0e7ff);
+  border-color: #6366f1;
+  box-shadow: 0 6px 0 #4338ca;
+}
+
+/* 4-Belt Stage Bar & Banner */
+.kids-belt-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.kids-belt-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 18px;
+  border: 3px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.9);
+  color: #1e293b;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.kids-belt-tab:hover {
+  transform: translateY(-2px);
+}
+
+.kids-belt-tab.active.belt-white {
+  background: #ffffff;
+  border-color: #64748b;
+  box-shadow: 0 4px 0 #475569;
+}
+
+.kids-belt-tab.active.belt-yellow {
+  background: linear-gradient(135deg, #fef9c3, #fde68a);
+  border-color: #eab308;
+  box-shadow: 0 4px 0 #ca8a04;
+}
+
+.kids-belt-tab.active.belt-green {
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  border-color: #22c55e;
+  box-shadow: 0 4px 0 #15803d;
+}
+
+.kids-belt-tab.active.belt-blue {
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  border-color: #3b82f6;
+  box-shadow: 0 4px 0 #1d4ed8;
+}
+
+.kids-belt-emoji {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.kids-belt-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.kids-belt-label strong {
+  font-size: 0.98rem;
+  font-weight: 900;
+}
+
+.kids-belt-elo {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.kids-belt-check {
+  font-size: 1.05rem;
+}
+
+.kids-belt-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 20px;
+  border: 3px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.92);
+  margin-bottom: 16px;
+}
+
+.kids-belt-banner.belt-yellow {
+  border-color: #facc15;
+  background: linear-gradient(135deg, #fefce8, #ffffff);
+}
+
+.kids-belt-banner.belt-green {
+  border-color: #4ade80;
+  background: linear-gradient(135deg, #f0fdf4, #ffffff);
+}
+
+.kids-belt-banner.belt-blue {
+  border-color: #60a5fa;
+  background: linear-gradient(135deg, #eff6ff, #ffffff);
+}
+
+.kids-belt-banner h2 {
+  margin: 0 0 2px;
+  font-size: 1.22rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.kids-belt-banner p {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Opening Coach Golden Rules Checklist */
+.kids-checklist-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 3px solid #fde68a;
+  border-radius: 20px;
+  padding: 14px 16px;
+}
+
+.kids-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kids-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #334155;
+  transition: all 0.2s ease;
+}
+
+.kids-checklist li.done {
+  background: #ecfdf5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+.kids-check-icon {
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.kids-check-icon.done {
+  color: #16a34a;
+}
+
+.kids-opening-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed #fde68a;
+}
+
+.kids-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.kids-metric-chip.ok {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 2px solid #86efac;
+}
+
+.kids-metric-chip.bad {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 2px solid #fca5a5;
+}
+
+/* Coach Guard Stop-and-Choose Banner */
+.kids-guard-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: #fff7ed;
+  border: 3px solid #fb923c;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.14);
+}
+
+/* Bot Controls */
+.kids-bot-elo {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.kids-bot-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kids-side-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.kids-mini-pill {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 800;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.kids-mini-pill.active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
+
+.kids-coach-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+}
+
+/* Belt Exam Result Summary */
+.kids-exam-summary {
+  max-width: 520px;
+  margin: 12px auto;
+  text-align: center;
+  background: #ffffff;
+  border: 4px solid #facc15;
+  border-radius: 26px;
+  padding: 28px 24px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+}
+
+.kids-exam-emoji {
+  font-size: 4rem;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+.kids-exam-summary h2 {
+  margin: 0 0 8px;
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.kids-exam-summary p {
+  margin: 0 0 18px;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.kids-exam-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .kids-card-emoji {
   width: 68px;
   height: 68px;
@@ -1103,6 +1426,50 @@
   .kids-modal-card {
     padding: 20px 18px;
     border-radius: 22px;
+  }
+
+  .kids-belt-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .kids-belt-tab {
+    padding: 8px 9px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+
+  .kids-belt-emoji {
+    font-size: 1.15rem;
+  }
+
+  .kids-belt-label strong {
+    font-size: 0.88rem;
+  }
+
+  .kids-belt-banner {
+    padding: 12px 13px;
+    border-radius: 16px;
+    margin-bottom: 12px;
+  }
+
+  .kids-belt-banner h2 {
+    font-size: 1.06rem;
+  }
+
+  .kids-belt-banner p {
+    font-size: 0.84rem;
+  }
+
+  .kids-checklist-card {
+    padding: 11px 12px;
+    border-radius: 16px;
+  }
+
+  .kids-checklist li {
+    padding: 6px 8px;
+    font-size: 0.83rem;
   }
 }
 

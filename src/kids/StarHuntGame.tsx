@@ -83,9 +83,9 @@ export function StarHuntGame({
   const dests = useMemo(() => {
     const map = new Map<Key, Key[]>();
     if (won) return map;
-    map.set(heroSquare, getHeroMoveSquares(hero, level.guards));
+    map.set(heroSquare, getHeroMoveSquares(hero, level.guards, remainingStars));
     return map;
-  }, [hero, heroSquare, level.guards, won]);
+  }, [hero, heroSquare, level.guards, remainingStars, won]);
 
   const shapes = useMemo<DrawShape[]>(() => {
     const list: DrawShape[] = [];
@@ -132,8 +132,11 @@ export function StarHuntGame({
     setHeroSquare(to);
     setLastMove([from, to]);
 
+    const nextStars = remainingStars.includes(to)
+      ? remainingStars.filter((s) => s !== to)
+      : remainingStars;
+
     if (remainingStars.includes(to)) {
-      const nextStars = remainingStars.filter((s) => s !== to);
       setRemainingStars(nextStars);
       if (nextStars.length === 0) {
         setWon(true);
@@ -144,18 +147,40 @@ export function StarHuntGame({
           text: t('Frábært!! Þú náðir öllum stjörnunum! 🎉⭐', 'Awesome!! You collected all the stars! 🎉⭐'),
         });
         onCompleteLevel(level.id, firstTime);
-      } else {
-        playKidsSound('star', muted);
-        setFeedback({
-          kind: 'good',
-          text: t(
-            `Flott! ${nextStars.length} ${nextStars.length === 1 ? 'stjarna' : 'stjörnur'} eftir! ⭐`,
-            `Nice! ${nextStars.length} ${nextStars.length === 1 ? 'star' : 'stars'} left! ⭐`,
-          ),
-        });
+        return;
       }
+      playKidsSound('star', muted);
     } else {
       playKidsSound('move', muted);
+    }
+
+    // Check if any remaining star became unreachable (e.g., Pawn marched past a star)
+    const nextHint = findNextSafeHintSquare(
+      { type: level.hero.type, square: to },
+      level.guards,
+      nextStars,
+    );
+    if (!nextHint) {
+      playKidsSound('oops', muted);
+      setFeedback({
+        kind: 'oops',
+        text: t(
+          'Úps! Peðið fór framhjá stjörnu og kemst ekki aftur á bak — smelltu á „Byrja upp á nýtt“!',
+          'Oops! Your Pawn marched past a star and can’t go backwards — tap Restart!',
+        ),
+      });
+      return;
+    }
+
+    if (remainingStars.includes(to)) {
+      setFeedback({
+        kind: 'good',
+        text: t(
+          `Flott! ${nextStars.length} ${nextStars.length === 1 ? 'stjarna' : 'stjörnur'} eftir! ⭐`,
+          `Nice! ${nextStars.length} ${nextStars.length === 1 ? 'star' : 'stars'} left! ⭐`,
+        ),
+      });
+    } else {
       setFeedback({
         kind: 'neutral',
         text: t('Öruggur reitur! Haltu áfram að stjörnunum!', 'Safe square! Keep going toward the stars!'),
@@ -166,6 +191,17 @@ export function StarHuntGame({
   const handleHint = () => {
     if (won) return;
     setDangerArrow(null);
+    const nextSafe = findNextSafeHintSquare(hero, level.guards, remainingStars);
+    if (!nextSafe) {
+      setFeedback({
+        kind: 'oops',
+        text: t(
+          'Engin leið er eftir að stjörnunni — smelltu á „Byrja upp á nýtt“!',
+          'No path left to the remaining star — tap Restart!',
+        ),
+      });
+      return;
+    }
     setHintLevel((prev) => (prev === 0 ? (level.guards.length > 0 ? 1 : 2) : 2));
     if (hintLevel === 0 && level.guards.length > 0) {
       setFeedback({

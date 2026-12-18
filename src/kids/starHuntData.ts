@@ -1,7 +1,7 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Key } from 'chessground/types';
 
-export type StarHuntHeroType = 'r' | 'b' | 'n' | 'q' | 'k';
+export type StarHuntHeroType = 'p' | 'r' | 'b' | 'n' | 'q' | 'k';
 export type StarHuntGuardType = 'r' | 'b' | 'n' | 'q' | 'p';
 
 export interface StarHuntGuard {
@@ -128,10 +128,31 @@ const KNIGHT_JUMPS: Array<[number, number]> = [
 export function getHeroMoveSquares(
   hero: { type: StarHuntHeroType; square: Key },
   guards: StarHuntGuard[],
+  remainingStars: Key[] = [],
 ): Key[] {
   const guardSet = new Set<Key>(guards.map((g) => g.square));
+  const starSet = new Set<Key>(remainingStars);
   const [sf, sr] = keyToCoords(hero.square);
 
+  if (hero.type === 'p') {
+    const out: Key[] = [];
+    const oneUp = coordsToKey(sf, sr + 1);
+    if (oneUp && !guardSet.has(oneUp)) {
+      out.push(oneUp);
+      if (sr === 1) {
+        const twoUp = coordsToKey(sf, sr + 2);
+        if (twoUp && !guardSet.has(twoUp)) out.push(twoUp);
+      }
+    }
+    // Pawns capture diagonally forward (allow capturing stars on diagonal!)
+    for (const df of [-1, 1]) {
+      const diag = coordsToKey(sf + df, sr + 1);
+      if (diag && !guardSet.has(diag) && starSet.has(diag)) {
+        out.push(diag);
+      }
+    }
+    return out;
+  }
   if (hero.type === 'r') {
     return getSlidingSquares(hero.square, ROOK_DIRS, guardSet, false);
   }
@@ -233,7 +254,7 @@ export function findNextSafeHintSquare(
 
   while (queue.length > 0) {
     const curr = queue.shift()!;
-    const moves = getHeroMoveSquares({ type: hero.type, square: curr.sq }, guards);
+    const moves = getHeroMoveSquares({ type: hero.type, square: curr.sq }, guards, remainingStars);
     for (const next of moves) {
       if (danger.has(next) || visited.has(next)) continue;
       const firstStep = curr.firstStep ?? next;
@@ -252,6 +273,36 @@ export function guardPieceType(g: StarHuntGuard): PieceSymbol {
 }
 
 export const STAR_HUNT_LEVELS: StarHuntLevel[] = [
+  {
+    id: 'sh-p1',
+    titleIs: 'Peðið marsérar áfram',
+    titleEn: 'Pawn March',
+    promptIs: 'Peðið fer áfram (1 eða 2 skref í fyrsta leik) — náðu stjörnunum!',
+    promptEn: 'The Pawn marches forward (1 or 2 steps on move 1) — grab the stars!',
+    hero: { type: 'p', square: 'e2' },
+    guards: [],
+    stars: ['e4', 'e6', 'e7'],
+  },
+  {
+    id: 'sh-p2',
+    titleIs: 'Peðið bítur á ská!',
+    titleEn: 'Pawn Captures Diagonally!',
+    promptIs: 'Peð fer beint áfram en drepur á ská! Safnaðu stjörnunum!',
+    promptEn: 'Pawns march straight but capture diagonally! Grab the stars!',
+    hero: { type: 'p', square: 'd2' },
+    guards: [],
+    stars: ['d4', 'e5', 'f6'],
+  },
+  {
+    id: 'sh-k0',
+    titleIs: 'Kóngurinn fer eitt skref',
+    titleEn: 'King’s First Steps',
+    promptIs: 'Kóngurinn getur farið 1 skref í allar áttir — náðu stjörnunum!',
+    promptEn: 'The King moves 1 step in any direction — grab the stars!',
+    hero: { type: 'k', square: 'd4' },
+    guards: [],
+    stars: ['e5', 'f4', 'e3', 'd3'],
+  },
   {
     id: 'sh-1',
     titleIs: 'Hrókurinn á ferðinni',

@@ -8,7 +8,7 @@ import { useLanguage, useText } from '../i18n';
 import { playKidsSound } from './kidsAudio';
 import { PIECE_VALUES } from './kidsChessHelpers';
 
-export type BossModeId = 'ladder' | 'queen' | 'pawnWar';
+export type BossModeId = 'queenRook' | 'ladder' | 'queen' | 'pawnWar';
 
 interface BossConfig {
   id: BossModeId;
@@ -24,10 +24,21 @@ interface BossConfig {
 
 export const BOSS_CONFIGS: BossConfig[] = [
   {
+    id: 'queenRook',
+    emoji: '👑',
+    nameIs: 'Drottning + Hrókur',
+    nameEn: 'Queen + Rook',
+    bossNameIs: 'Kóngurinn Kalli',
+    bossNameEn: 'King Carl',
+    fen: '4k3/8/8/8/8/8/1Q6/R5K1 w - - 0 1',
+    tipIs: 'Auðveldasta mátið! Notaðu drottninguna og hrókinn til skiptis til að ýta kónginum upp á efstu röð (passaðu samt patt!).',
+    tipEn: 'The easiest checkmate! Take turns pushing the King to the top edge with your Queen and Rook (watch out for stalemate!).',
+  },
+  {
     id: 'ladder',
     emoji: '🏰',
-    nameIs: 'Stigamát',
-    nameEn: 'Ladder Mate',
+    nameIs: 'Stigamát (2 hrókar)',
+    nameEn: 'Ladder Mate (2 Rooks)',
     bossNameIs: 'Kóngurinn Kalli',
     bossNameEn: 'King Carl',
     fen: '4k3/8/8/8/8/8/1R6/R5K1 w - - 0 1',
@@ -37,13 +48,13 @@ export const BOSS_CONFIGS: BossConfig[] = [
   {
     id: 'queen',
     emoji: '👸',
-    nameIs: 'Drottningarmát',
-    nameEn: 'Queen Mate',
+    nameIs: 'Mát með 1 drottningu',
+    nameEn: 'Single Queen Mate',
     bossNameIs: 'Kóngurinn Kalli',
     bossNameEn: 'King Carl',
     fen: '4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1',
-    tipIs: 'Komdu kónginum þínum nær til að hjálpa drottningunni! Passaðu patt!',
-    tipEn: 'Bring your King closer to help your Queen! Watch out for stalemate!',
+    tipIs: 'Settu drottninguna í „riddarafjarlægð“ frá svarta kónginum til að þrengja kassann, komdu svo með þinn kóng nær til að hjálpa! Passaðu patt!',
+    tipEn: 'Put the Queen a knight’s jump from the Black King to shrink the box, then bring your King close to help! Watch out for stalemate!',
   },
   {
     id: 'pawnWar',
@@ -69,7 +80,7 @@ function pickFriendlyBotMove(chess: Chess, mode: BossModeId): Move | null {
   const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
 
-  if (mode === 'ladder' || mode === 'queen') {
+  if (mode === 'queenRook' || mode === 'ladder' || mode === 'queen') {
     // Capture any undefended White rook/queen if left right next to King
     const captures = moves.filter((m) => Boolean(m.captured));
     if (captures.length > 0) {
@@ -112,7 +123,7 @@ function pickFriendlyBotMove(chess: Chess, mode: BossModeId): Move | null {
 }
 
 interface BossBattleGameProps {
-  bossWins: { ladder: number; queen: number; pawnWar: number };
+  bossWins: { queenRook: number; ladder: number; queen: number; pawnWar: number };
   muted: boolean;
   onWinBoss: (mode: BossModeId) => void;
   onBack: () => void;
@@ -127,7 +138,7 @@ export function BossBattleGame({
   const t = useText();
   const lang = useLanguage();
 
-  const [modeId, setModeId] = useState<BossModeId>('ladder');
+  const [modeId, setModeId] = useState<BossModeId>('queenRook');
   const config = BOSS_CONFIGS.find((c) => c.id === modeId) ?? BOSS_CONFIGS[0];
 
   const [history, setHistory] = useState<string[]>([config.fen]);
@@ -289,7 +300,7 @@ export function BossBattleGame({
         return;
       }
 
-      if (reply.captured && (modeId === 'ladder' || modeId === 'queen')) {
+      if (reply.captured && (modeId === 'queenRook' || modeId === 'ladder' || modeId === 'queen')) {
         playKidsSound('oops', muted);
         setFeedback({
           kind: 'oops',
