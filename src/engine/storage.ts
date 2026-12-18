@@ -4,6 +4,8 @@ import type {
   RepertoireStore,
   Settings,
 } from '../../shared/types';
+import { getTranslator } from '../i18n';
+import { DEFAULT_REVIEW_TIMING, updatePendingLearningReviews } from './sm2';
 
 export interface CachedCloudEval {
   fetchedAt: number;
@@ -36,6 +38,14 @@ export const DEFAULT_SETTINGS: Settings = {
   lichessRatings: [1200, 1400, 1600],
   drillStartFromMoveOne: false,
   defaultBuildStyle: 'human',
+  masteryTarget: 5,
+  sessionSize: 16,
+  maxNewPerSession: 8,
+  drillSpeed: 'fast',
+  learnNewFirst: true,
+  revealOnMistake: false,
+  ...DEFAULT_REVIEW_TIMING,
+  language: 'is',
 };
 
 const LS_PREFIX = 'chess_driller_v1_';
@@ -122,7 +132,9 @@ export function saveRepertoire(rep: RepertoireStore): void {
 }
 
 export function loadProgress(): ProgressStore {
-  return lsGet<ProgressStore>('progress', {});
+  const progress = lsGet<ProgressStore>('progress', {});
+  if (updatePendingLearningReviews(progress, loadSettings())) saveProgress(progress);
+  return progress;
 }
 
 export function saveProgress(progress: ProgressStore): void {
@@ -180,10 +192,11 @@ export function createBackupPayload(): BackupPayload {
 }
 
 export function restoreBackupPayload(payload: BackupPayload): void {
-  if (!payload || payload.version !== 1) {
-    throw new Error('Ógild afritsskrá');
-  }
   const current = loadSettings();
+  if (!payload || payload.version !== 1) {
+    const t = getTranslator(current.language);
+    throw new Error(t('Ógild afritsskrá', 'Invalid backup file'));
+  }
   if (payload.settings) {
     saveSettings({ ...current, ...payload.settings });
   }

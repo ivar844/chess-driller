@@ -1,6 +1,7 @@
 import type { GameSource, GamesCache, PlayerProfileSummary, Settings, StoredGame } from '../../shared/types';
 import { syncChessComGames } from './chesscom';
 import { syncLichessGames } from './lichess';
+import { getTranslator } from '../i18n';
 
 export async function syncAllGames(
   settings: Settings,
@@ -10,7 +11,8 @@ export async function syncAllGames(
   const hasLichess = Boolean(settings.lichessUsername.trim());
 
   if (!hasChessCom && !hasLichess) {
-    throw new Error('Sláðu inn Chess.com og/eða Lichess notandanafn');
+    const t = getTranslator(settings.language);
+    throw new Error(t('Sláðu inn Chess.com og/eða Lichess notandanafn', 'Enter a Chess.com or Lichess username'));
   }
 
   const allGames: StoredGame[] = [];

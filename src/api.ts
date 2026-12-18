@@ -37,10 +37,14 @@ import {
 import {
   analyzePosition,
   autoBuildRepertoire,
+  checkExplorerProxy,
   exportRepertoireToPgn,
   importPgnToRepertoire,
+  testLichessToken,
 } from './engine/analysis';
+import { applyCatalogStarterLines, OPENINGS_CATALOG } from './engine/openingsCatalog';
 import { progressKey, updateCardProgress, type ReviewGrade } from './engine/sm2';
+import { getTranslator } from './i18n';
 
 let gamesCacheMem: GamesCache | null = null;
 let gameIndexMem: GameTreeIndex | null = null;
@@ -75,14 +79,23 @@ export const api = {
 
     const repertoire = loadRepertoire();
     const progress = loadProgress();
-    return buildDashboardData(fresh, gameIndexMem, repertoire, progress);
+    return buildDashboardData(fresh, gameIndexMem, repertoire, progress, settings.masteryTarget);
   },
 
   async getDashboard(): Promise<DashboardData> {
     const { cache, index } = await ensureIndex();
+    const settings = loadSettings();
     const repertoire = loadRepertoire();
     const progress = loadProgress();
-    return buildDashboardData(cache, index, repertoire, progress);
+    return buildDashboardData(cache, index, repertoire, progress, settings.masteryTarget);
+  },
+
+  async testLichessToken(token: string): Promise<{ ok: boolean; message: string }> {
+    return testLichessToken(token, getTranslator(loadSettings().language));
+  },
+
+  async isExplorerProxyAvailable(): Promise<boolean> {
+    return checkExplorerProxy();
   },
 
   async getPositionStats(
@@ -123,7 +136,8 @@ export const api = {
     const chess = new Chess(payload.fen);
     const played = chess.move(payload.moveSan);
     if (!played) {
-      throw new Error(`Ólöglegur leikur: ${payload.moveSan}`);
+      const t = getTranslator(loadSettings().language);
+      throw new Error(t(`Ólöglegur leikur: ${payload.moveSan}`, `Illegal move: ${payload.moveSan}`));
     }
 
     const posKey = toPosKey(payload.fen);
@@ -189,6 +203,73 @@ export const api = {
     return { result, repertoire };
   },
 
+  async addCatalogOpening(
+    itemId: string,
+    opts?: {
+      useLichessCommunity?: boolean;
+      minReachPct?: number;
+      maxPly?: number;
+      overwriteExisting?: boolean;
+    },
+    onProgress?: (status: string) => void,
+  ): Promise<{
+    added: number;
+    updated: number;
+    totalInRepertoire: number;
+    usedLichess: boolean;
+    repertoire: RepertoireStore;
+  }> {
+    const settings = loadSettings();
+    const t = getTranslator(settings.language);
+    const item = OPENINGS_CATALOG.find((o) => o.id === itemId);
+    if (!item) {
+      throw new Error(t('Byrjun fannst ekki í safni', 'Opening not found in the catalogue'));
+    }
+
+    const { index } = await ensureIndex();
+    const repertoire = loadRepertoire();
+
+    // Always seed the starter lines first (gives opening root moves + clear Icelandic notes)
+    const starter = applyCatalogStarterLines(item, repertoire, opts?.overwriteExisting ?? false);
+    let added = starter.added;
+    let updated = starter.updated;
+    let usedLichess = false;
+
+    const wantLichess = opts?.useLichessCommunity ?? true;
+    const hasCommunity = Boolean(settings.lichessToken.trim()) || (await checkExplorerProxy());
+    if (wantLichess && hasCommunity) {
+      usedLichess = true;
+      onProgress?.(t(`Sæki algengustu andsvör fyrir ${item.name} frá Lichess...`, `Fetching common replies for ${item.name} from Lichess...`));
+      const res = await autoBuildRepertoire(
+        {
+          color: item.color,
+          style: settings.defaultBuildStyle ?? 'human',
+          minGames: 2,
+          maxPly: opts?.maxPly ?? 14,
+          overwriteExisting: false,
+          startLine: item.startLine,
+          openingLabel: `${item.eco} ${item.name}`,
+          opponentSource: 'lichess',
+          minReachPct: opts?.minReachPct ?? 2,
+          maxEntries: 60,
+        },
+        index,
+        repertoire,
+        settings,
+        onProgress,
+      );
+      added += res.added;
+      updated += res.updated;
+    }
+
+    saveRepertoire(repertoire);
+    const totalInRepertoire = Object.keys(
+      item.color === 'w' ? repertoire.white : repertoire.black,
+    ).length;
+
+    return { added, updated, totalInRepertoire, usedLichess, repertoire };
+  },
+
   async importPgn(
     color: SideColor,
     pgn: string,
@@ -209,16 +290,33 @@ export const api = {
     return loadProgress();
   },
 
+  recordReviewSync(
+    color: SideColor,
+    posKey: string,
+    grade: ReviewGrade,
+  ): { card: CardProgress; progress: ProgressStore } {
+    const settings = loadSettings();
+    const progress = loadProgress();
+    const key = progressKey(color, posKey);
+    progress[key] = updateCardProgress(
+      progress[key],
+      color,
+      posKey,
+      grade,
+      Date.now(),
+      settings.masteryTarget ?? 5,
+      settings,
+    );
+    saveProgress(progress);
+    return { card: progress[key], progress };
+  },
+
   async recordReview(
     color: SideColor,
     posKey: string,
     grade: ReviewGrade,
   ): Promise<{ card: CardProgress; progress: ProgressStore }> {
-    const progress = loadProgress();
-    const key = progressKey(color, posKey);
-    progress[key] = updateCardProgress(progress[key], color, posKey, grade);
-    saveProgress(progress);
-    return { card: progress[key], progress };
+    return this.recordReviewSync(color, posKey, grade);
   },
 
   async resetProgress(

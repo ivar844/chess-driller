@@ -1,17 +1,32 @@
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
+  BookPlus,
+  Compass,
   Play,
   RefreshCw,
   Sparkles,
   TrendingDown,
-  Compass,
 } from 'lucide-react';
-import type { DashboardData, RepertoireStore, SideColor } from '../../shared/types';
+import type {
+  DashboardData,
+  ProgressStore,
+  RepertoireStore,
+  Settings,
+  SideColor,
+} from '../../shared/types';
 import { formatLine, formatTimeAgo, getOpeningFamily } from '../chessUtils';
+import { computeOpeningMastery } from '../engine/sm2';
+import { openingLabel, useLanguage, useText } from '../i18n';
+import { OpeningCatalogPanel } from './OpeningCatalogPanel';
 
 interface DashboardViewProps {
   dashboard: DashboardData | null;
   repertoire: RepertoireStore;
+  progress: ProgressStore;
+  settings: Settings | null;
+  explorerProxyActive: boolean;
   syncing: boolean;
   buildingColor: SideColor | null;
   onSync: () => void;
@@ -19,12 +34,17 @@ interface DashboardViewProps {
   onDrillOpening: (color: SideColor, openingFamily: string) => void;
   onQuickAutoBuild: (color: SideColor) => void;
   onOpenInExplorer: (color: SideColor, line: string[]) => void;
+  onRepertoireUpdated: (rep: RepertoireStore) => void;
+  onGoSettings: () => void;
+  onNotify: (msg: string) => void;
+  onStatus: (msg: string | null) => void;
 }
 
 function WdlBar({ W, D, L }: { W: number; D: number; L: number }) {
+  const t = useText();
   const total = W + D + L || 1;
   return (
-    <div className="wdl-bar" title={`Sigrar: ${W} · Jafntefli: ${D} · Töp: ${L}`}>
+    <div className="wdl-bar" title={t(`Sigrar: ${W} · Jafntefli: ${D} · Töp: ${L}`, `Wins: ${W} · Draws: ${D} · Losses: ${L}`)}>
       <div className="wdl-w" style={{ width: `${(W / total) * 100}%` }} />
       <div className="wdl-d" style={{ width: `${(D / total) * 100}%` }} />
       <div className="wdl-l" style={{ width: `${(L / total) * 100}%` }} />
@@ -35,6 +55,9 @@ function WdlBar({ W, D, L }: { W: number; D: number; L: number }) {
 export function DashboardView({
   dashboard,
   repertoire,
+  progress,
+  settings,
+  explorerProxyActive,
   syncing,
   buildingColor,
   onSync,
@@ -42,12 +65,43 @@ export function DashboardView({
   onDrillOpening,
   onQuickAutoBuild,
   onOpenInExplorer,
+  onRepertoireUpdated,
+  onGoSettings,
+  onNotify,
+  onStatus,
 }: DashboardViewProps) {
+  const t = useText();
+  const language = useLanguage();
+  const [catalogColor, setCatalogColor] = useState<SideColor | null>(null);
+  const masteryTarget = settings?.masteryTarget ?? 5;
+
+  const whiteMastery = useMemo(
+    () =>
+      computeOpeningMastery(
+        Object.values(repertoire.white),
+        progress,
+        'w',
+        masteryTarget,
+      ),
+    [repertoire.white, progress, masteryTarget],
+  );
+
+  const blackMastery = useMemo(
+    () =>
+      computeOpeningMastery(
+        Object.values(repertoire.black),
+        progress,
+        'b',
+        masteryTarget,
+      ),
+    [repertoire.black, progress, masteryTarget],
+  );
+
   if (!dashboard) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: 40 }}>
-        <h2>Velkomin(n) í Skákbyrjana-æfingatólið</h2>
-        <p className="muted">Sæki gögn...</p>
+        <h2>{t('Velkomin í Skákbyrjanir', 'Welcome to Opening Driller')}</h2>
+        <p className="muted">{t('Sæki gögn...', 'Loading...')}</p>
       </div>
     );
   }
@@ -57,11 +111,11 @@ export function DashboardView({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Profile & sync header */}
-      <div className="card stat-hero">
+      <div className="card stat-hero" style={{ marginBottom: 0 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{profile.username}</h2>
-            {(profile.sources ?? ['chesscom']).includes('chesscom') && (
+            <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{profile.username || t('Æfingakerfi', 'Practice dashboard')}</h2>
+            {(profile.sources ?? ['chesscom']).includes('chesscom') && profile.username && (
               <span className="tag tag-green">Chess.com</span>
             )}
             {(profile.sources ?? []).includes('lichess') && (
@@ -69,7 +123,7 @@ export function DashboardView({
             )}
           </div>
           <div className="muted">
-            {profile.totalGamesCached} skákir greindar (
+            {profile.totalGamesCached} {t('skákir greindar', 'games analysed')} (
             {[
               counts.bullet > 0 ? `${counts.bullet} bullet` : null,
               counts.blitz > 0 ? `${counts.blitz} blitz` : null,
@@ -79,7 +133,7 @@ export function DashboardView({
             ]
               .filter(Boolean)
               .join(' · ') || '0'}
-            ) · Síðast samstillt: {formatTimeAgo(profile.lastSyncedAt)}
+            ) · {t('Síðast samstillt:', 'Last synced:')} {formatTimeAgo(profile.lastSyncedAt, language)}
           </div>
         </div>
 
@@ -108,17 +162,42 @@ export function DashboardView({
               <span className="stat-chip-val">{profile.classicalRating}</span>
             </div>
           )}
+          <button
+            className="btn btn-primary"
+            onClick={() => setCatalogColor((c) => (c ? null : 'w'))}
+          >
+            <BookPlus size={16} /> {t('Bæta við byrjun', 'Add an opening')}
+          </button>
           <button className="btn btn-blue" onClick={onSync} disabled={syncing}>
             <RefreshCw size={16} className={syncing ? 'spinner' : undefined} />
-            {syncing ? 'Sæki skákir...' : 'Sækja nýjar skákir'}
+            {syncing ? t('Sæki skákir...', 'Syncing games...') : t('Sækja nýjar skákir', 'Sync new games')}
           </button>
         </div>
       </div>
+
+      {/* Opening Catalog Drawer */}
+      {catalogColor !== null && (
+        <OpeningCatalogPanel
+          initialColor={catalogColor}
+          repertoire={repertoire}
+          progress={progress}
+          settings={settings}
+          explorerProxyActive={explorerProxyActive}
+          onRepertoireUpdated={onRepertoireUpdated}
+          onDrillOpening={onDrillOpening}
+          onOpenInExplorer={onOpenInExplorer}
+          onGoSettings={onGoSettings}
+          onNotify={onNotify}
+          onStatus={onStatus}
+          onClose={() => setCatalogColor(null)}
+        />
+      )}
 
       {/* White & Black Repertoire quick-start cards */}
       <div className="grid-2">
         {(['w', 'b'] as SideColor[]).map((color) => {
           const isWhite = color === 'w';
+          const side = isWhite ? t('Hvítt', 'White') : t('Svart', 'Black');
           const total = isWhite ? repertoireCounts.whiteTotal : repertoireCounts.blackTotal;
           const due = isWhite ? repertoireCounts.whiteDue : repertoireCounts.blackDue;
           const mastered = isWhite ? repertoireCounts.whiteMastered : repertoireCounts.blackMastered;
@@ -129,29 +208,29 @@ export function DashboardView({
               <div className="card-header" style={{ marginBottom: 0 }}>
                 <h3 className="card-title">
                   <span style={{ fontSize: '1.25rem' }}>{isWhite ? '♔' : '♚'}</span>
-                  {isWhite ? 'Hvítt Repertoire' : 'Svart Repertoire'}
+                  {t(`Æfingatré: ${side}`, `${side} repertoire`)}
                 </h3>
-                {due > 0 && <span className="tag tag-green">{due} tilbúin núna</span>}
+                {due > 0 && <span className="tag tag-green">{due} {t('tilbúnar núna', 'ready now')}</span>}
               </div>
 
               <div className="rep-metrics">
                 <div className="metric-mini">
                   <div className="val">{total}</div>
-                  <div className="lbl">Stöður í tré</div>
+                  <div className="lbl">{t('Vistaðar stöður', 'Saved positions')}</div>
                 </div>
                 <div className="metric-mini">
                   <div className="val" style={{ color: due > 0 ? 'var(--accent)' : 'var(--text)' }}>
                     {due}
                   </div>
-                  <div className="lbl">Due í dag</div>
+                  <div className="lbl">{t('Tilbúnar til upprifjunar', 'Ready to review')}</div>
                 </div>
                 <div className="metric-mini">
                   <div className="val" style={{ color: 'var(--blue)' }}>{mastered}</div>
-                  <div className="lbl">Kunnað vel</div>
+                  <div className="lbl">{t('Kunnað', 'Mastered')} ({masteryTarget}×)</div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   className="btn btn-primary"
                   style={{ flex: 1 }}
@@ -159,16 +238,26 @@ export function DashboardView({
                   onClick={() => onStartDrill(color)}
                 >
                   <Play size={16} />
-                  {total > 0 ? `Byrja æfingu (${isWhite ? 'Hvítt' : 'Svart'})` : 'Ekkert í æfingatré enn'}
+                  {total > 0 ? `${t('Byrja æfingu', 'Start practice')} (${side})` : t('Ekkert í æfingatré enn', 'No positions yet')}
                 </button>
                 <button
                   className="btn"
-                  disabled={isBuilding || profile.totalGamesCached === 0}
+                  onClick={() => setCatalogColor(color)}
+                  title={t('Bæta við vinsælli byrjun þó þú hafir ekki spilað hana', 'Add a popular opening even if you have never played it')}
+                >
+                  <BookPlus size={15} /> {t('Byrjanasafn', 'Opening catalogue')}
+                </button>
+                <button
+                  className="btn"
+                  disabled={
+                    isBuilding ||
+                    (profile.totalGamesCached === 0 && !settings?.lichessToken && !explorerProxyActive)
+                  }
                   onClick={() => onQuickAutoBuild(color)}
-                  title="Býr sjálfkrafa til æfingalínur fyrir algengustu stöðurnar úr þínum skákum með hagnýtum (Human) + Stockfish tillögum"
+                  title={t('Smíðar æfingalínur fyrir algengustu stöðurnar', 'Builds practice lines for the most common positions')}
                 >
                   <Sparkles size={15} className={isBuilding ? 'spinner' : undefined} />
-                  {isBuilding ? 'Smíða...' : 'Sjálfvirk smíði'}
+                  {isBuilding ? t('Smíða...', 'Building...') : t('Sjálfvirk smíði', 'Auto-build')}
                 </button>
               </div>
             </div>
@@ -176,31 +265,104 @@ export function DashboardView({
         })}
       </div>
 
-      {/* Biggest leaks from real Chess.com games */}
+      {/* Per-Opening Mastery Progress Bars */}
+      {(whiteMastery.length > 0 || blackMastery.length > 0) && (
+        <div className="grid-2">
+          {[
+            { title: t('♔ Framvinda í hvítum byrjunum', '♔ White opening progress'), color: 'w' as SideColor, rows: whiteMastery },
+            { title: t('♚ Framvinda í svörtum byrjunum', '♚ Black opening progress'), color: 'b' as SideColor, rows: blackMastery },
+          ].map((sec) => (
+            <div key={sec.color} className="card">
+              <div className="card-header">
+                <h3 className="card-title">
+                  <Award size={16} style={{ color: 'var(--accent)' }} />
+                  {sec.title}
+                </h3>
+                <span className="muted" style={{ fontSize: '0.8rem' }}>
+                  {t(`Markmið: ${masteryTarget} réttar rifjanir með hléum`, `Goal: ${masteryTarget} correct spaced reviews`)}
+                </span>
+              </div>
+
+              {sec.rows.length === 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <span className="muted">{t('Engar byrjanir í æfingatrénu enn.', 'No openings in the repertoire yet.')}</span>
+                  <button className="btn btn-sm" onClick={() => setCatalogColor(sec.color)}>
+                    <BookPlus size={13} /> {t('Bæta við byrjun', 'Add an opening')}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {sec.rows.map((op) => (
+                    <div key={op.name} className="opening-mastery-row">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <div>
+                          <strong>{openingLabel(op.name, language)}</strong>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>
+                            {op.mastered}/{op.total} {t('stöður kunnaðar', 'positions mastered')} ({masteryTarget}×)
+                            {op.due > 0 ? ` · ${op.due} ${t('tilbúnar', 'ready')}` : ''}
+                            {op.accuracyPct !== null ? ` · ${op.accuracyPct}% ${t('hittni', 'accuracy')}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span
+                            className={`tag ${
+                              op.masteryPct >= 80
+                                ? 'tag-green'
+                                : op.masteryPct >= 30
+                                  ? 'tag-blue'
+                                  : 'tag-muted'
+                            }`}
+                          >
+                            {op.masteryPct}%
+                          </span>
+                          <button
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onDrillOpening(sec.color, op.name)}
+                          >
+                            <Play size={12} /> {t('Æfa', 'Practise')}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="progress-track">
+                        <div
+                          className="progress-fill"
+                          style={{ width: `${op.masteryPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Biggest leaks from real games */}
       <div className="card">
         <div className="card-header">
           <h3 className="card-title">
             <TrendingDown size={18} style={{ color: 'var(--danger)' }} />
-            Stærstu „lekarnir“ í skákunum þínum
+            {t('Stærstu „lekarnir“ í skákunum þínum', 'Biggest weaknesses in your games')}
           </h3>
-          <span className="muted">Stöður sem koma oft upp en árangurinn er undir 47%</span>
+          <span className="muted">{t('Algengar stöður þar sem árangurinn er undir 47%', 'Common positions where you score below 47%')}</span>
         </div>
 
         {leaks.length === 0 ? (
           <p className="muted">
-            Engir augljósir lekar fundust enn (eða skákir hafa ekki verið sóttar).
+            {t('Engir augljósir lekar fundust enn (eða skákir hafa ekki verið sóttar).', 'No clear weaknesses found yet, or no games have been synced.')}
           </p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Litur</th>
-                  <th>Byrjun &amp; leikjaröð</th>
-                  <th>Skákir</th>
-                  <th>Árangur</th>
-                  <th>Þú leikur oftast</th>
-                  <th>Í repertoire</th>
+                  <th>{t('Litur', 'Side')}</th>
+                  <th>{t('Byrjun og leikjaröð', 'Opening and line')}</th>
+                  <th>{t('Skákir', 'Games')}</th>
+                  <th>{t('Árangur', 'Score')}</th>
+                  <th>{t('Þú leikur oftast', 'Your usual move')}</th>
+                  <th>{t('Í æfingatré', 'In repertoire')}</th>
                   <th />
                 </tr>
               </thead>
@@ -213,11 +375,11 @@ export function DashboardView({
                   >
                     <td>
                       <span className="tag tag-muted">
-                        {leak.color === 'w' ? '♔ Hvítt' : '♚ Svart'}
+                        {leak.color === 'w' ? t('♔ Hvítt', '♔ White') : t('♚ Svart', '♚ Black')}
                       </span>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{leak.openingName}</div>
+                      <div style={{ fontWeight: 600 }}>{openingLabel(leak.openingName, language)}</div>
                       <div className="mono muted" style={{ fontSize: '0.78rem' }}>
                         {formatLine(leak.line)}
                       </div>
@@ -235,7 +397,7 @@ export function DashboardView({
                         <span className="tag tag-green mono">{leak.repertoireMove}</span>
                       ) : (
                         <span className="tag tag-warn">
-                          <AlertTriangle size={12} /> Vantar
+                          <AlertTriangle size={12} /> {t('Vantar', 'Missing')}
                         </span>
                       )}
                     </td>
@@ -247,7 +409,7 @@ export function DashboardView({
                           onOpenInExplorer(leak.color, leak.line);
                         }}
                       >
-                        <Compass size={13} /> Skoða &amp; laga
+                        <Compass size={13} /> {t('Skoða og laga', 'Explore and improve')}
                       </button>
                     </td>
                   </tr>
@@ -261,23 +423,23 @@ export function DashboardView({
       {/* Top openings tables */}
       <div className="grid-2">
         {[
-          { title: '♔ Algengustu byrjanir sem Hvítt', color: 'w' as SideColor, rows: whiteOpenings },
-          { title: '♚ Algengustu byrjanir sem Svart', color: 'b' as SideColor, rows: blackOpenings },
+          { title: t('♔ Algengustu byrjanir þínar með hvítu', '♔ Your most common openings as White'), color: 'w' as SideColor, rows: whiteOpenings },
+          { title: t('♚ Algengustu byrjanir þínar með svörtu', '♚ Your most common openings as Black'), color: 'b' as SideColor, rows: blackOpenings },
         ].map((sec) => (
           <div key={sec.color} className="card">
             <div className="card-header">
               <h3 className="card-title">{sec.title}</h3>
-              <span className="muted">Smelltu til að skoða</span>
+              <span className="muted">{t('Smelltu til að skoða', 'Click to explore')}</span>
             </div>
             {sec.rows.length === 0 ? (
-              <p className="muted">Engar skákir enn.</p>
+              <p className="muted">{t('Engar skákir enn.', 'No games yet.')}</p>
             ) : (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Byrjun</th>
-                    <th>Skákir</th>
-                    <th>Árangur</th>
+                    <th>{t('Byrjun', 'Opening')}</th>
+                    <th>{t('Skákir', 'Games')}</th>
+                    <th>{t('Árangur', 'Score')}</th>
                     <th />
                   </tr>
                 </thead>
@@ -298,7 +460,7 @@ export function DashboardView({
                           <span className="muted mono" style={{ marginRight: 6, fontSize: '0.78rem' }}>
                             {op.eco}
                           </span>
-                          <span style={{ fontWeight: 500 }}>{op.name}</span>
+                          <span style={{ fontWeight: 500 }}>{openingLabel(op.name, language)}</span>
                         </td>
                         <td><strong>{op.games}</strong></td>
                         <td>
@@ -322,17 +484,17 @@ export function DashboardView({
                             <button
                               className="btn btn-primary btn-sm"
                               onClick={() => onDrillOpening(sec.color, family)}
-                              title={`Æfa ${family}`}
+                              title={`${t('Æfa', 'Practise')} ${family}`}
                             >
-                              <Play size={12} /> Æfa
+                              <Play size={12} /> {t('Æfa', 'Practise')}
                             </button>
                           ) : (
                             <button
                               className="btn btn-sm"
                               onClick={() => onOpenInExplorer(sec.color, op.sampleLine)}
-                              title="Skoða og bæta í æfingar"
+                              title={t('Skoða og bæta í æfingar', 'Explore and add to practice')}
                             >
-                              <Compass size={12} /> Skoða
+                              <Compass size={12} /> {t('Skoða', 'Explore')}
                             </button>
                           )}
                         </td>

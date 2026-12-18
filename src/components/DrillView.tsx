@@ -3,11 +3,14 @@ import { Chess } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import {
+  Award,
+  BookOpen,
   CheckCircle2,
   Compass,
   Eye,
   Flame,
   Lightbulb,
+  Play,
   SkipForward,
   Volume2,
   VolumeX,
@@ -15,9 +18,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  DrillSpeed,
+  Language,
   ProgressStore,
   RepertoireEntry,
   RepertoireStore,
+  Settings,
   SideColor,
 } from '../../shared/types';
 import { api } from '../api';
@@ -29,6 +35,9 @@ import {
   getOpeningVariation,
   playTone,
 } from '../chessUtils';
+import { computeOpeningMastery, isCardMastered, type ReviewGrade } from '../engine/sm2';
+import { DEFAULT_SETTINGS } from '../engine/storage';
+import { getTranslator, openingLabel, useLanguage, useText } from '../i18n';
 import { Board } from './Board';
 
 type DrillMode = 'due' | 'weighted' | 'weak';
@@ -39,14 +48,68 @@ interface DrillViewProps {
   initialPrefixLine?: string[] | null;
   repertoire: RepertoireStore;
   progress: ProgressStore;
+  settings: Settings | null;
+  onSettingsUpdated: (s: Settings) => void;
   onProgressUpdated: (progress: ProgressStore) => void;
   onOpenInExplorer: (color: SideColor, line: string[]) => void;
 }
 
 interface FeedbackState {
   kind: 'info' | 'ok' | 'warn' | 'err';
-  title: string;
-  detail?: string;
+  title: Record<Language, string>;
+  detail?: Record<Language, string>;
+}
+
+function bilingual(is: string, en: string): Record<Language, string> {
+  return { is, en };
+}
+
+const SPEED_TIMING: Record<
+  DrillSpeed,
+  { animMs: number; chainDelayMs: number; newCardDelayMs: number; oppMoveDelayMs: number }
+> = {
+  instant: { animMs: 0, chainDelayMs: 0, newCardDelayMs: 140, oppMoveDelayMs: 0 },
+  quick: { animMs: 50, chainDelayMs: 35, newCardDelayMs: 180, oppMoveDelayMs: 45 },
+  fast: { animMs: 85, chainDelayMs: 75, newCardDelayMs: 220, oppMoveDelayMs: 90 },
+  normal: { animMs: 155, chainDelayMs: 220, newCardDelayMs: 420, oppMoveDelayMs: 210 },
+  relaxed: { animMs: 200, chainDelayMs: 350, newCardDelayMs: 560, oppMoveDelayMs: 360 },
+  slow: { animMs: 240, chainDelayMs: 550, newCardDelayMs: 740, oppMoveDelayMs: 550 },
+};
+
+const EMPTY_SESSION_STATS = { previewed: 0, reviewed: 0, correct: 0, wrong: 0, assisted: 0, skipped: 0, newlyMastered: 0 };
+
+function MasteryDots({ reps, target }: { reps: number; target: number }) {
+  const t = useText();
+  const filled = Math.min(reps, target);
+  return (
+    <span
+      className="mastery-dots"
+      title={t(`${filled} af ${target} réttum rifjunum án hjálpar`, `${filled} of ${target} correct reviews without help`)}
+    >
+      {target <= 10 && Array.from({ length: target }).map((_, idx) => (
+        <span
+          key={idx}
+          className={`mastery-dot ${idx < filled ? 'filled' : ''}`}
+        />
+      ))}
+      <span className="muted" style={{ fontSize: '0.76rem', marginLeft: 4 }}>
+        {filled}/{target}
+      </span>
+    </span>
+  );
+}
+
+function formatOppFrequency(card: RepertoireEntry, t: ReturnType<typeof getTranslator>): string {
+  const parts: string[] = [];
+  if (card.oppMoveSharePct !== undefined && card.oppMoveSharePct > 0) {
+    parts.push(t(`${card.oppMoveSharePct}% í þessari stöðu`, `${card.oppMoveSharePct}% in this position`));
+  }
+  if (card.reachPct !== undefined && card.reachPct > 0 && card.reachPct < 100) {
+    parts.push(t(`~${card.reachPct}% skáka`, `~${card.reachPct}% of games`));
+  }
+  if (parts.length > 0) return parts.join(' · ');
+  if (card.weight > 1) return t(`Komið upp ${card.weight}x`, `Seen ${card.weight} times`);
+  return t('Úr æfingatrénu', 'From your repertoire');
 }
 
 export function DrillView({
@@ -55,12 +118,24 @@ export function DrillView({
   initialPrefixLine = null,
   repertoire,
   progress,
+  settings,
+  onSettingsUpdated,
   onProgressUpdated,
   onOpenInExplorer,
 }: DrillViewProps) {
+  const language = useLanguage();
+  const t = useText();
+  const masteryTarget = settings?.masteryTarget ?? 5;
+  const sessionSize = settings?.sessionSize ?? DEFAULT_SETTINGS.sessionSize;
+  const maxNewPerSession = settings?.maxNewPerSession ?? DEFAULT_SETTINGS.maxNewPerSession;
+  const drillSpeed: DrillSpeed = settings?.drillSpeed ?? 'fast';
+  const learnNewFirst = settings?.learnNewFirst ?? true;
+  const revealOnMistake = settings?.revealOnMistake ?? false;
+  const timing = SPEED_TIMING[drillSpeed];
+
   const [color, setColor] = useState<SideColor>(initialColor);
   const [mode, setMode] = useState<DrillMode>('due');
-  const [fromMoveOne, setFromMoveOne] = useState(false);
+  const [fromMoveOne, setFromMoveOne] = useState(settings?.drillStartFromMoveOne ?? false);
   const [openingFilter, setOpeningFilter] = useState<string>(initialOpening);
   const [variationFilter, setVariationFilter] = useState<string>('ALL');
   const [prefixLine, setPrefixLine] = useState<string[] | null>(initialPrefixLine);
@@ -72,17 +147,24 @@ export function DrillView({
   const [shapes, setShapes] = useState<DrawShape[]>([]);
   const [waitingUser, setWaitingUser] = useState(false);
   const [stepIndex, setStepIndex] = useState(0); // used in fromMoveOne mode
-  const [usedHint, setUsedHint] = useState(false);
-  const [hadWrongAttempt, setHadWrongAttempt] = useState(false);
-  const [revealedAnswer, setRevealedAnswer] = useState(false);
+  const [isLearnPreview, setIsLearnPreview] = useState(false);
+  const [sessionComplete, setSessionComplete] = useState(false);
+  const [freePractice, setFreePractice] = useState(false);
+  const [now, setNow] = useState(Date.now);
+
   const [feedback, setFeedback] = useState<FeedbackState>({
     kind: 'info',
-    title: 'Tilbúið til æfingar',
-    detail: 'Spilaðu réttan leik úr þínu repertoire.',
+    title: bilingual('Tilbúið til æfingar', 'Ready to practise'),
+    detail: bilingual('Spilaðu vistaða leikinn.', 'Play the move from your repertoire.'),
   });
 
-  const [sessionStats, setSessionStats] = useState({ correct: 0, wrong: 0, streak: 0 });
-  const recentKeysRef = useRef<string[]>([]);
+  const [sessionStats, setSessionStats] = useState(EMPTY_SESSION_STATS);
+
+  const shownKeysRef = useRef(new Set<string>());
+  const attemptRef = useRef<'perfect' | 'hint' | 'wrong'>('perfect');
+  const newSeenCountRef = useRef<number>(0);
+  const progressRef = useRef<ProgressStore>(progress);
+  progressRef.current = progress;
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -110,22 +192,16 @@ export function DrillView({
     return Object.values(map);
   }, [color, repertoire]);
 
-  // Group repertoire entries cleanly by opening family (e.g. Caro-Kann, Italian, Sicilian...)
-  const openingFamilies = useMemo(() => {
-    const now = Date.now();
-    const map = new Map<string, { count: number; due: number }>();
-    for (const e of entries) {
-      const family = getOpeningFamily(e.openingName, e.line);
-      const curr = map.get(family) ?? { count: 0, due: 0 };
-      curr.count += 1;
-      const p = progress[`${color}:${e.posKey}`];
-      if (!p || p.dueAt <= now) curr.due += 1;
-      map.set(family, curr);
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => b[1].count - a[1].count)
-      .map(([name, info]) => ({ name, count: info.count, due: info.due }));
-  }, [entries, progress, color]);
+  // Mastery breakdown per opening family
+  const openingFamilies = useMemo(
+    () => computeOpeningMastery(entries, progress, color, masteryTarget, now),
+    [entries, progress, color, masteryTarget, now],
+  );
+
+  const selectedFamilySummary = useMemo(() => {
+    if (openingFilter === 'ALL' || prefixLine) return null;
+    return openingFamilies.find((f) => f.name === openingFilter) ?? null;
+  }, [openingFamilies, openingFilter, prefixLine]);
 
   // Sub-variations inside the selected opening family
   const familyVariations = useMemo(() => {
@@ -157,76 +233,138 @@ export function DrillView({
     return list;
   }, [entries, openingFilter, variationFilter, prefixLine]);
 
-  const buildPriorityQueue = useCallback((): RepertoireEntry[] => {
-    const now = Date.now();
-    const scored = filteredEntries.map((entry) => {
-      const p = progress[`${color}:${entry.posKey}`];
-      const isDue = !p || p.dueAt <= now;
-      const isRecent = recentKeysRef.current.includes(entry.posKey);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-      let priority = entry.weight * 2;
-      if (mode === 'due') {
-        if (isDue) priority += 1000;
-        if (p && p.lapses > 0 && isDue) priority += p.lapses * 200;
-        if (!p) priority += 150; // unseen frequent positions first!
-      } else if (mode === 'weak') {
-        priority = (p ? p.lapses * 400 + (3 - p.ease) * 200 : 50) + entry.weight;
-      } else {
-        // weighted mode: prioritize most common opponent lines + slight jitter
-        priority = entry.weight * 10 + Math.random() * 15;
-      }
+  const { dueCount, nextDue } = useMemo(() => {
+    let dueCount = 0;
+    let nextDue = Infinity;
+    for (const entry of filteredEntries) {
+      const card = progress[`${color}:${entry.posKey}`];
+      if (!card || card.dueAt <= now) dueCount += 1;
+      else nextDue = Math.min(nextDue, card.dueAt);
+    }
+    return { dueCount, nextDue };
+  }, [filteredEntries, progress, color, now]);
 
-      if (isRecent) priority -= 800;
-      return { entry, priority, isDue };
-    });
+  const buildPriorityQueue = useCallback(
+    (progSnapshot: ProgressStore, practice: boolean): RepertoireEntry[] => {
+      const now = Date.now();
+      const canAddNew = newSeenCountRef.current < maxNewPerSession;
+      const eligible = filteredEntries.filter((entry) => {
+        if (shownKeysRef.current.has(entry.posKey)) return false;
+        if (practice) return true;
+        const p = progSnapshot[`${color}:${entry.posKey}`];
+        return p ? p.dueAt <= now : canAddNew;
+      });
+      const scored = eligible.map((entry) => {
+        const p = progSnapshot[`${color}:${entry.posKey}`];
+        const importance = entry.reachPct ? entry.reachPct * 4 : entry.weight * 2;
 
-    const pool =
-      mode === 'due' ? scored.filter((s) => s.isDue) : scored;
+        let priority = importance;
+        if (mode === 'due') {
+          priority += p ? 1200 + p.lapses * 220 : 950 + importance;
+          // Slightly prefer shallower lines first so openings build cleanly from the root
+          priority -= entry.line.length * 12;
+        } else if (mode === 'weak') {
+          priority = (p ? p.lapses * 400 + (3 - p.ease) * 200 : 50) + importance;
+        } else {
+          priority = importance * 5 + Math.random() * 15;
+        }
 
-    const finalPool = pool.length > 0 ? pool : scored;
-    finalPool.sort((a, b) => b.priority - a.priority);
-    return finalPool.map((s) => s.entry);
-  }, [filteredEntries, progress, color, mode]);
+        return { entry, priority };
+      });
 
-  const dueCount = useMemo(() => {
-    const now = Date.now();
-    return filteredEntries.filter((e) => {
-      const p = progress[`${color}:${e.posKey}`];
-      return !p || p.dueAt <= now;
-    }).length;
-  }, [filteredEntries, progress, color]);
+      scored.sort((a, b) => b.priority - a.priority);
+      return scored.map((s) => s.entry);
+    },
+    [filteredEntries, color, mode, maxNewPerSession],
+  );
 
-  // Setup a card on the board
+  // Setup a card on the board (either fresh or directly chained from previous board state!)
   const loadCard = useCallback(
-    (card: RepertoireEntry | null, skipAnimation = false) => {
+    (card: RepertoireEntry, practice: boolean, chainedFromChess?: Chess) => {
       clearTimer();
       setCurrentCard(card);
-      setShapes([]);
-      setUsedHint(false);
-      setHadWrongAttempt(false);
-      setRevealedAnswer(false);
+      attemptRef.current = 'perfect';
+      shownKeysRef.current.add(card.posKey);
 
-      if (!card) {
-        setFen(new Chess().fen());
-        setLastMove(undefined);
-        setWaitingUser(false);
+      const cardProg = progressRef.current[`${color}:${card.posKey}`];
+      if (!practice && !cardProg) newSeenCountRef.current += 1;
+      const shouldLearnPreview = !practice && learnNewFirst && !fromMoveOne && !cardProg;
+
+      setIsLearnPreview(shouldLearnPreview);
+
+      const previewShapes: DrawShape[] = shouldLearnPreview
+        ? [
+            {
+              orig: card.moveUci.slice(0, 2) as Key,
+              dest: card.moveUci.slice(2, 4) as Key,
+              brush: 'blue',
+            },
+          ]
+        : [];
+
+      const oppMove = card.line.length > 0 ? card.line[card.line.length - 1] : null;
+      const oppShare = card.oppMoveSharePct ? ` (${card.oppMoveSharePct}%)` : '';
+      const oppMoveText = oppMove
+        ? bilingual(`Andstæðingur lék ${oppMove}${oppShare}`, `Opponent played ${oppMove}${oppShare}`)
+        : bilingual('Þinn upphafsleikur', 'Your first move');
+      const positionInfo = bilingual(
+        `${openingLabel(card.openingName, 'is')} · ${formatOppFrequency(card, getTranslator('is'))}`,
+        `${openingLabel(card.openingName, 'en')} · ${formatOppFrequency(card, getTranslator('en'))}`,
+      );
+
+      const setCardFeedback = () => {
+        if (shouldLearnPreview) {
+          setFeedback({
+            kind: 'info',
+            title: bilingual(`Ný staða: leiktu ${card.moveSan}`, `New position: play ${card.moveSan}`),
+            detail: bilingual(`${card.note ? `${card.note} — ` : ''}Eftir stutt hlé prófarðu stöðuna úr minni.`, 'Follow the arrow. After a short break, you’ll review this position from memory.'),
+          });
+        } else {
+          setFeedback({
+            kind: 'info',
+            title: bilingual(`${oppMoveText.is} — hvert er svarið þitt?`, `${oppMoveText.en} — what’s your reply?`),
+            detail: positionInfo,
+          });
+        }
+      };
+
+      // FAST PATH: Chaining directly down the same line — zero rebuild, near-zero lag!
+      if (chainedFromChess && oppMove) {
+        const applyOppReply = () => {
+          const played = chainedFromChess.move(oppMove);
+          setFen(chainedFromChess.fen());
+          if (played) {
+            setLastMove([played.from as Key, played.to as Key]);
+            playTone('move', muted);
+          }
+          setShapes(previewShapes);
+          setWaitingUser(true);
+          setCardFeedback();
+        };
+
+        if (timing.chainDelayMs === 0) {
+          applyOppReply();
+        } else {
+          setWaitingUser(false);
+          timerRef.current = window.setTimeout(applyOppReply, timing.chainDelayMs);
+        }
         return;
       }
 
-      // Track recent to avoid repeating the exact same card back-to-back
-      recentKeysRef.current = [card.posKey, ...recentKeysRef.current.slice(0, 4)];
-
       if (fromMoveOne && card.line.length > 0) {
-        // Play from move 1!
         const start = new Chess();
         setFen(start.fen());
         setLastMove(undefined);
+        setShapes([]);
         setStepIndex(0);
 
         if (color === 'b') {
-          // Auto-play white's first move
-          setWaitingUser(false);
-          timerRef.current = window.setTimeout(() => {
+          const playFirst = () => {
             const mv = start.move(card.line[0]);
             setFen(start.fen());
             if (mv) {
@@ -235,22 +373,28 @@ export function DrillView({
             }
             setStepIndex(1);
             setWaitingUser(true);
-          }, 260);
+          };
+          if (timing.oppMoveDelayMs === 0) {
+            playFirst();
+          } else {
+            setWaitingUser(false);
+            timerRef.current = window.setTimeout(playFirst, timing.oppMoveDelayMs);
+          }
         } else {
           setWaitingUser(true);
         }
 
         setFeedback({
           kind: 'info',
-          title: `Spilaðu línuna frá byrjun (${card.openingName})`,
-          detail: `Markmið: ${card.line.length + 1} hálfleikir · Spilað ${card.weight}x`,
+          title: bilingual('Spilaðu línuna frá byrjun', 'Play the line from the start'),
+          detail: positionInfo,
         });
         return;
       }
 
-      // Fast Lotus-Chess card mode: jump to 1 ply before target and animate opponent's move!
+      // Standard fresh card load
       const chess = new Chess();
-      if (card.line.length === 0 || skipAnimation) {
+      if (card.line.length === 0 || timing.oppMoveDelayMs === 0) {
         for (const san of card.line) {
           chess.move(san);
         }
@@ -258,6 +402,7 @@ export function DrillView({
         const last = history[history.length - 1];
         setFen(chess.fen());
         setLastMove(last ? [last.from as Key, last.to as Key] : undefined);
+        setShapes(previewShapes);
         setWaitingUser(true);
       } else {
         for (let i = 0; i < card.line.length - 1; i++) {
@@ -266,6 +411,7 @@ export function DrillView({
         const beforeLast = chess.history({ verbose: true }).slice(-1)[0];
         setFen(chess.fen());
         setLastMove(beforeLast ? [beforeLast.from as Key, beforeLast.to as Key] : undefined);
+        setShapes([]);
         setWaitingUser(false);
 
         const oppSan = card.line[card.line.length - 1];
@@ -276,66 +422,128 @@ export function DrillView({
             setLastMove([played.from as Key, played.to as Key]);
             playTone('move', muted);
           }
+          setShapes(previewShapes);
           setWaitingUser(true);
-        }, 280);
+        }, timing.oppMoveDelayMs);
       }
 
-      const oppMoveText =
-        card.line.length > 0
-          ? `Andstæðingur lék ${card.line[card.line.length - 1]}`
-          : 'Upphafsleikur þinn';
-
-      setFeedback({
-        kind: 'info',
-        title: `${oppMoveText} — hvert er svarið þitt?`,
-        detail: `${card.openingName} · Komið upp ${card.weight}x í þínum skákum`,
-      });
+      setCardFeedback();
     },
-    [fromMoveOne, color, muted],
+    [fromMoveOne, color, muted, learnNewFirst, timing.chainDelayMs, timing.oppMoveDelayMs],
   );
 
-  const pickNextCard = useCallback(() => {
-    const queue = buildPriorityQueue();
-    loadCard(queue[0] ?? null);
-  }, [buildPriorityQueue, loadCard]);
+  const pickNextCard = useCallback(
+    (practice: boolean) => {
+      const [next] = shownKeysRef.current.size < sessionSize
+        ? buildPriorityQueue(progressRef.current, practice)
+        : [];
+      if (!next) {
+        setSessionComplete(true);
+        setCurrentCard(null);
+        setWaitingUser(false);
+        return;
+      }
 
-  // Initial load or when color/mode/filter changes
+      loadCard(next, practice);
+    },
+    [buildPriorityQueue, loadCard, sessionSize],
+  );
+
+  const startFreshSession = useCallback(
+    (enableFreePractice = false) => {
+      clearTimer();
+      shownKeysRef.current.clear();
+      newSeenCountRef.current = 0;
+      setFreePractice(enableFreePractice);
+      setSessionComplete(false);
+      setSessionStats(EMPTY_SESSION_STATS);
+
+      pickNextCard(enableFreePractice);
+    },
+    [pickNextCard],
+  );
+
+  // Reset session when filter/mode/color changes
   useEffect(() => {
-    recentKeysRef.current = [];
-    pickNextCard();
+    startFreshSession(false);
     return clearTimer;
-  }, [color, mode, openingFilter, variationFilter, prefixLine, fromMoveOne]);
+  }, [color, mode, filteredEntries, fromMoveOne]);
 
-  // Find a follow-up card in the repertoire if the user just played card.moveSan (Lotus chaining!)
+  // Find a follow-up card in the repertoire if the user just played card.moveSan
   const findFollowUpCard = useCallback(
     (card: RepertoireEntry): RepertoireEntry | null => {
       const prefix = [...card.line, card.moveSan];
-      const children = filteredEntries.filter(
+      const pool = buildPriorityQueue(progressRef.current, freePractice).filter(
         (candidate) =>
           candidate.line.length === prefix.length + 1 &&
           prefix.every((m, idx) => candidate.line[idx] === m),
       );
-      if (children.length === 0) return null;
-
-      // Prefer due children, weighted by frequency
-      const now = Date.now();
-      const dueChildren = children.filter((c) => {
-        const p = progress[`${color}:${c.posKey}`];
-        return !p || p.dueAt <= now;
-      });
-      const pool = dueChildren.length > 0 ? dueChildren : children;
-      const totalWeight = pool.reduce((sum, c) => sum + Math.max(1, c.weight), 0);
+      if (pool.length === 0) return null;
+      const totalWeight = pool.reduce(
+        (sum, c) => sum + Math.max(1, c.oppMoveSharePct ?? c.weight),
+        0,
+      );
       let r = Math.random() * totalWeight;
       for (const c of pool) {
-        r -= Math.max(1, c.weight);
+        r -= Math.max(1, c.oppMoveSharePct ?? c.weight);
         if (r <= 0) return c;
       }
       return pool[0];
     },
-    [color, filteredEntries, progress],
+    [buildPriorityQueue, freePractice],
   );
 
-  const handleUserMove = async (from: Key, to: Key) => {
+  const handleSpeedChange = async (nextSpeed: DrillSpeed) => {
+    const updated = await api.saveSettings({ drillSpeed: nextSpeed });
+    onSettingsUpdated(updated);
+  };
+
+  const handleLearnModeToggle = async (checked: boolean) => {
+    const updated = await api.saveSettings({ learnNewFirst: checked });
+    onSettingsUpdated(updated);
+  };
+
+  const handleRevealOnMistakeToggle = async (checked: boolean) => {
+    const updated = await api.saveSettings({ revealOnMistake: checked });
+    onSettingsUpdated(updated);
+  };
+
+  const recordReview = (card: RepertoireEntry, grade: ReviewGrade) => {
+    const result = api.recordReviewSync(color, card.posKey, grade);
+    progressRef.current = result.progress;
+    setNow(Date.now());
+    onProgressUpdated(result.progress);
+    return result.card;
+  };
+
+  const showMistake = (card: RepertoireEntry, played: string, from: Key, to: Key, expected: string) => {
+    const isTargetMove = !fromMoveOne || stepIndex >= card.line.length;
+    const isAlternative = isTargetMove && card.altMoves?.includes(played);
+    playTone(isAlternative ? 'move' : 'wrong', muted);
+    if (attemptRef.current !== 'wrong' && !isLearnPreview) {
+      attemptRef.current = 'wrong';
+      setSessionStats((s) => ({ ...s, wrong: s.wrong + 1 }));
+      if (!freePractice) recordReview(card, 'wrong');
+    }
+
+    if (revealOnMistake || isLearnPreview) {
+      const move = new Chess(fen).move(expected);
+      setShapes([{ orig: move.from as Key, dest: move.to as Key, brush: 'green' }]);
+    } else {
+      setShapes([{ orig: from, dest: to, brush: isAlternative ? 'yellow' : 'red' }]);
+    }
+    setFeedback({
+      kind: isAlternative ? 'warn' : 'err',
+      title: isAlternative
+        ? bilingual(`${played} er líka góður leikur, en ekki sá sem er vistaður.`, `${played} is also good, but it isn’t your saved move.`)
+        : bilingual(`Ekki alveg (${played})`, `Not quite (${played})`),
+      detail: revealOnMistake || isLearnPreview
+        ? bilingual(`Rétti leikurinn er ${expected}. Spilaðu hann á borðinu.`, `The correct move is ${expected}. Play it on the board.`)
+        : bilingual('Reyndu aftur, eða smelltu á „Vísbending“ / „Sýna svar“.', 'Try again, or choose “Hint” or “Show answer”.'),
+    });
+  };
+
+  const handleUserMove = (from: Key, to: Key) => {
     if (!currentCard || !waitingUser) return;
 
     const chess = new Chess(fen);
@@ -351,13 +559,7 @@ export function DrillView({
     if (fromMoveOne && stepIndex < currentCard.line.length) {
       const expectedSan = currentCard.line[stepIndex];
       if (played.san !== expectedSan) {
-        playTone('wrong', muted);
-        setShapes([{ orig: from, dest: to, brush: 'red' }]);
-        setFeedback({
-          kind: 'err',
-          title: `Ekki réttur leikur í línunni (${played.san})`,
-          detail: `Til að komast í æfingastöðuna á að leika ${expectedSan}.`,
-        });
+        showMistake(currentCard, played.san, from, to, expectedSan);
         return;
       }
 
@@ -369,8 +571,7 @@ export function DrillView({
       setStepIndex(nextStep);
 
       if (nextStep < currentCard.line.length) {
-        setWaitingUser(false);
-        timerRef.current = window.setTimeout(() => {
+        const playOpp = () => {
           const oppMv = chess.move(currentCard.line[nextStep]);
           setFen(chess.fen());
           if (oppMv) {
@@ -379,7 +580,13 @@ export function DrillView({
           }
           setStepIndex(nextStep + 1);
           setWaitingUser(true);
-        }, 280);
+        };
+        if (timing.chainDelayMs === 0) {
+          playOpp();
+        } else {
+          setWaitingUser(false);
+          timerRef.current = window.setTimeout(playOpp, timing.chainDelayMs);
+        }
       }
       return;
     }
@@ -392,85 +599,66 @@ export function DrillView({
       setShapes([{ orig: from, dest: to, brush: 'green' }]);
       setWaitingUser(false);
 
-      const grade = hadWrongAttempt || revealedAnswer ? 'wrong' : usedHint ? 'hint' : 'perfect';
-      if (grade === 'perfect') {
-        setSessionStats((s) => ({ ...s, correct: s.correct + 1, streak: s.streak + 1 }));
+      const prevProg = progressRef.current[`${color}:${currentCard.posKey}`];
+      const attempt = attemptRef.current;
+      const recalled = !isLearnPreview && attempt === 'perfect';
+      let updated = prevProg;
+      if (!freePractice && (isLearnPreview || recalled)) {
+        updated = recordReview(currentCard, isLearnPreview ? 'preview' : 'perfect');
       }
+      const justMastered = !isCardMastered(prevProg, masteryTarget) && isCardMastered(updated, masteryTarget);
 
+      setSessionStats((s) => ({
+        ...s,
+        previewed: s.previewed + Number(isLearnPreview),
+        reviewed: s.reviewed + Number(!isLearnPreview),
+        correct: s.correct + Number(recalled),
+        assisted: s.assisted + Number(!isLearnPreview && attempt === 'hint'),
+        newlyMastered: s.newlyMastered + Number(justMastered),
+      }));
+
+      let title = bilingual(`Rétt! ${played.san}`, `Correct! ${played.san}`);
+      if (justMastered) title = bilingual(`Kunnað (${masteryTarget}/${masteryTarget})!`, `Mastered (${masteryTarget}/${masteryTarget})!`);
+      else if (isLearnPreview) title = bilingual(`${played.san} — næst prófarðu án örvar`, `${played.san} — next time, try it without the arrow`);
+      else if (!recalled) title = bilingual(`${played.san} — nú hefurðu æft rétta leikinn`, `${played.san} — you’ve practised the right move`);
       setFeedback({
         kind: 'ok',
-        title: `Rétt! ${played.san}`,
-        detail: currentCard.note || 'Frábærlega munað!',
+        title,
+        detail: freePractice ? undefined : bilingual(
+          `Næsta upprifjun: ${formatRelativeDue(updated?.dueAt, 'is')}`,
+          `Next review: ${formatRelativeDue(updated?.dueAt, 'en')}`,
+        ),
       });
 
-      try {
-        const res = await api.recordReview(color, currentCard.posKey, grade);
-        onProgressUpdated(res.progress);
-      } catch {
-        // non-blocking
+      const followUp = !fromMoveOne && shownKeysRef.current.size < sessionSize ? findFollowUpCard(currentCard) : null;
+      if (followUp) {
+        loadCard(followUp, freePractice, chess);
+      } else {
+        timerRef.current = window.setTimeout(() => pickNextCard(freePractice), timing.newCardDelayMs);
       }
-
-      // Check for chained follow-up move in the same opening line!
-      const followUp = !fromMoveOne ? findFollowUpCard(currentCard) : null;
-      timerRef.current = window.setTimeout(() => {
-        if (followUp) {
-          loadCard(followUp);
-        } else {
-          pickNextCard();
-        }
-      }, 780);
       return;
     }
 
-    // Check sound alternative moves
-    if (currentCard.altMoves?.includes(played.san)) {
-      playTone('move', muted);
-      setShapes([{ orig: from, dest: to, brush: 'yellow' }]);
-      setFeedback({
-        kind: 'warn',
-        title: `${played.san} er líka góður leikur!`,
-        detail: 'En þú hefur annan leik skráðan í þínu repertoire — reyndu að finna hann.',
-      });
-      return;
-    }
-
-    // Wrong move
-    playTone('wrong', muted);
-    if (!hadWrongAttempt) {
-      setHadWrongAttempt(true);
-      setSessionStats((s) => ({ ...s, wrong: s.wrong + 1, streak: 0 }));
-      api.recordReview(color, currentCard.posKey, 'wrong').then((r) => onProgressUpdated(r.progress)).catch(() => {});
-    }
-    setShapes([{ orig: from, dest: to, brush: 'red' }]);
-    setFeedback({
-      kind: 'err',
-      title: `Ekki alveg (${played.san})`,
-      detail: 'Reyndu aftur, eða smelltu á „Vísbending“ / „Sýna svar“.',
-    });
+    showMistake(currentCard, played.san, from, to, currentCard.moveSan);
   };
 
-  const showHint = () => {
-    if (!currentCard) return;
-    setUsedHint(true);
-    const fromSq = currentCard.moveUci.slice(0, 2) as Key;
-    setShapes([{ orig: fromSq, brush: 'yellow' }]);
-    setFeedback({
-      kind: 'warn',
-      title: `Vísbending: hreyfðu manninn á ${fromSq}`,
-      detail: currentCard.note || undefined,
-    });
-  };
+  const showAssistance = (reveal: boolean) => {
+    if (!currentCard || !waitingUser || isLearnPreview) return;
+    if (attemptRef.current === 'perfect') {
+      attemptRef.current = 'hint';
+      if (!freePractice) recordReview(currentCard, 'hint');
+    }
 
-  const revealAnswer = () => {
-    if (!currentCard) return;
-    setRevealedAnswer(true);
-    const fromSq = currentCard.moveUci.slice(0, 2) as Key;
-    const toSq = currentCard.moveUci.slice(2, 4) as Key;
-    setShapes([{ orig: fromSq, dest: toSq, brush: 'green' }]);
+    const expected = fromMoveOne && stepIndex < currentCard.line.length
+      ? currentCard.line[stepIndex]
+      : currentCard.moveSan;
+    const move = new Chess(fen).move(expected);
+    const orig = move.from as Key;
+    setShapes(reveal ? [{ orig, dest: move.to as Key, brush: 'green' }] : [{ orig, brush: 'yellow' }]);
     setFeedback({
       kind: 'warn',
-      title: `Svar: ${currentCard.moveSan}`,
-      detail: `${currentCard.note || ''} — Spilaðu leikinn á borðinu til að festa hann í minni.`,
+      title: reveal ? bilingual(`Svar: ${expected}`, `Answer: ${expected}`) : bilingual(`Vísbending: hreyfðu manninn á ${orig}`, `Hint: move the piece on ${orig}`),
+      detail: reveal ? bilingual('Spilaðu leikinn á borðinu til að festa hann í minni.', 'Play the move on the board to reinforce it.') : undefined,
     });
   };
 
@@ -482,15 +670,32 @@ export function DrillView({
   const turnColor = chessForBoard.turn() === 'w' ? 'white' : 'black';
   const orientation = color === 'w' ? 'white' : 'black';
   const cardProg = currentCard ? progress[`${color}:${currentCard.posKey}`] : undefined;
+  const whiteCount = Object.keys(repertoire.white).length;
+  const blackCount = Object.keys(repertoire.black).length;
+  const positionsSeen = sessionStats.previewed + sessionStats.reviewed + sessionStats.skipped;
+  const sessionPct = Math.min(100, Math.round((positionsSeen / Math.max(1, sessionSize)) * 100));
+  const speedLabels: Record<DrillSpeed, string> = {
+    instant: t('Strax', 'Instant'),
+    quick: t('Mjög hratt', 'Very fast'),
+    fast: t('Hratt', 'Fast'),
+    normal: t('Venjulegt', 'Normal'),
+    relaxed: t('Rólegt', 'Relaxed'),
+    slow: t('Hægt', 'Slow'),
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Top controls */}
-      <div
-        className="card"
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div className="pill-group">
               <button
@@ -502,7 +707,7 @@ export function DrillView({
                   setPrefixLine(null);
                 }}
               >
-                ♔ Hvítt ({Object.keys(repertoire.white).length})
+                ♔ {t('Hvítt', 'White')} · {whiteCount} {whiteCount === 1 ? t('staða', 'position') : t('stöður', 'positions')}
               </button>
               <button
                 className={`pill ${color === 'b' ? 'active' : ''}`}
@@ -513,53 +718,90 @@ export function DrillView({
                   setPrefixLine(null);
                 }}
               >
-                ♚ Svart ({Object.keys(repertoire.black).length})
+                ♚ {t('Svart', 'Black')} · {blackCount} {blackCount === 1 ? t('staða', 'position') : t('stöður', 'positions')}
               </button>
             </div>
 
             <div className="pill-group">
               <button className={`pill ${mode === 'due' ? 'active' : ''}`} onClick={() => setMode('due')}>
-                Spaced Rep ({dueCount})
+                {t('Upprifjun', 'Review')} · {dueCount} {t(dueCount === 1 ? 'tilbúin' : 'tilbúnar', 'ready')}
               </button>
               <button className={`pill ${mode === 'weighted' ? 'active' : ''}`} onClick={() => setMode('weighted')}>
-                Algengustu
+                {t('Algengustu', 'Most common')}
               </button>
               <button className={`pill ${mode === 'weak' ? 'active' : ''}`} onClick={() => setMode('weak')}>
-                Erfiðustu
+                {t('Erfiðustu', 'Hardest')}
               </button>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', cursor: 'pointer' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+              {t('Svarhraði', 'Reply speed')}
+              <select className="input" value={drillSpeed} onChange={(e) => handleSpeedChange(e.target.value as DrillSpeed)}>
+                {(Object.keys(speedLabels) as DrillSpeed[]).map((speed) => <option key={speed} value={speed}>{speedLabels[speed]}</option>)}
+              </select>
+            </label>
+
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}
+              title={t('Sýnir nýjar stöður með ör áður en þær eru prófaðar', 'Shows new positions with an arrow before you review them')}
+            >
+              <input
+                type="checkbox"
+                checked={learnNewFirst}
+                onChange={(e) => handleLearnModeToggle(e.target.checked)}
+              />
+              {t('Læra nýjar fyrst', 'Learn new positions first')}
+            </label>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={revealOnMistake}
+                onChange={(e) => handleRevealOnMistakeToggle(e.target.checked)}
+              />
+              {t('Sýna réttan leik strax eftir villu', 'Show the right move after a mistake')}
+            </label>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={fromMoveOne}
                 onChange={(e) => setFromMoveOne(e.target.checked)}
               />
-              Spila frá leik 1
+              {t('Frá leik 1', 'From move 1')}
             </label>
-            <button className="btn btn-sm" onClick={() => setMuted((m) => !m)} title="Hljóð">
+
+            <button className="btn btn-sm" onClick={() => setMuted((m) => !m)} title={t('Hljóð', 'Sound')}>
               {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
           </div>
         </div>
+        <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+          {t('Hvítt og svart sýna allar vistaðar stöður. Upprifjun sýnir stöður sem eru tilbúnar í þeirri byrjun eða grein sem þú valdir.', 'White and Black show all saved positions. Review shows how many are ready in the selected opening or branch.')}
+        </p>
+        {freePractice && !sessionComplete && (
+          <span className="tag tag-blue" style={{ alignSelf: 'flex-start' }}>
+            {t('Frjáls æfing · breytir ekki framvindu', 'Free practice · does not change progress')}
+          </span>
+        )}
 
-        {/* Visual opening picker */}
+        {/* Visual opening picker with mastery % */}
         {entries.length > 0 && (
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="opening-picker">
               <span className="muted" style={{ fontSize: '0.8rem', fontWeight: 600, marginRight: 2 }}>
-                Veldu byrjun:
+                {t('Veldu byrjun:', 'Choose an opening:')}
               </span>
 
               {prefixLine && prefixLine.length > 0 && (
                 <button
                   className="opening-chip active"
                   onClick={() => setPrefixLine(null)}
-                  title="Smelltu til að hreinsa greinasíu"
+                  title={t('Smelltu til að hreinsa greinasíu', 'Clear the branch filter')}
                 >
-                  Grein: <span className="mono">{formatLine(prefixLine)}</span>
+                  {t('Grein:', 'Branch:')} <span className="mono">{formatLine(prefixLine)}</span>
                   <span className="chip-count">({filteredEntries.length})</span>
                   <X size={13} />
                 </button>
@@ -573,7 +815,7 @@ export function DrillView({
                   setVariationFilter('ALL');
                 }}
               >
-                Allar byrjanir <span className="chip-count">({entries.length})</span>
+                {t('Allar byrjanir', 'All openings')} <span className="chip-count">({entries.length})</span>
               </button>
 
               {openingFamilies.map((f) => (
@@ -586,25 +828,47 @@ export function DrillView({
                     setVariationFilter('ALL');
                   }}
                 >
-                  {f.name}
+                  {openingLabel(f.name, language)}
+                  <span className="chip-pct">{f.masteryPct}%</span>
                   <span className="chip-count">
-                    ({f.count}{f.due > 0 ? ` · ${f.due} due` : ''})
+                    ({f.mastered}/{f.total}{f.due > 0 ? ` · ${f.due} ${t('tilbúnar', 'ready')}` : ''})
                   </span>
                 </button>
               ))}
             </div>
 
+            {selectedFamilySummary && (
+              <div className="opening-progress-strip">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', gap: 10, flexWrap: 'wrap' }}>
+                  <span>
+                    <strong>{openingLabel(selectedFamilySummary.name, language)}</strong> —{' '}
+                    <strong style={{ color: 'var(--accent)' }}>{selectedFamilySummary.masteryPct}%</strong> {t('kunnað', 'mastered')}
+                    <span className="muted" style={{ marginLeft: 8 }}>
+                      ({selectedFamilySummary.mastered}/{selectedFamilySummary.total} {t('stöður kunnaðar', 'positions mastered')}
+                      {selectedFamilySummary.accuracyPct !== null ? ` · ${selectedFamilySummary.accuracyPct}% ${t('hittni', 'accuracy')}` : ''})
+                    </span>
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${selectedFamilySummary.masteryPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             {!prefixLine && openingFilter !== 'ALL' && familyVariations.length > 1 && (
               <div className="opening-picker">
                 <span className="muted" style={{ fontSize: '0.78rem', marginRight: 2 }}>
-                  Afbrigði:
+                  {t('Afbrigði:', 'Variations:')}
                 </span>
                 <button
                   className={`opening-chip ${variationFilter === 'ALL' ? 'active' : ''}`}
                   style={{ padding: '4px 9px', fontSize: '0.78rem' }}
                   onClick={() => setVariationFilter('ALL')}
                 >
-                  Öll afbrigði
+                  {t('Öll afbrigði', 'All variations')}
                 </button>
                 {familyVariations.map((v) => (
                   <button
@@ -613,7 +877,7 @@ export function DrillView({
                     style={{ padding: '4px 9px', fontSize: '0.78rem' }}
                     onClick={() => setVariationFilter(v.name)}
                   >
-                    {v.name} <span className="chip-count">({v.count})</span>
+                    {openingLabel(v.name, language)} <span className="chip-count">({v.count})</span>
                   </button>
                 ))}
               </div>
@@ -624,15 +888,87 @@ export function DrillView({
 
       {entries.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 48 }}>
-          <h3>Ekkert komið í {color === 'w' ? 'hvíta' : 'svarta'} æfingatréð enn</h3>
+          <h3>{color === 'w' ? t('Engar vistaðar stöður fyrir hvítt', 'No saved positions for White') : t('Engar vistaðar stöður fyrir svart', 'No saved positions for Black')}</h3>
           <p className="muted">
-            Farðu í <strong>Yfirlit</strong> eða <strong>Kanna &amp; Smíða</strong> og smelltu á{' '}
-            <strong>„Sjálfvirk smíði“</strong> til að fylla inn algengustu línurnar úr Chess.com skákunum þínum á nokkrum sekúndum!
+            {t('Farðu í Yfirlit og veldu „Bæta við byrjun“ eða „Sjálfvirk smíði“.', 'Open the Dashboard and choose “Add an opening” or “Auto-build”.')}
           </p>
+        </div>
+      ) : sessionComplete ? (
+        <div className="card" style={{ maxWidth: 640, margin: '10px auto', textAlign: 'center', padding: 36 }}>
+          <div style={{ display: 'inline-flex', padding: 14, borderRadius: 999, background: 'var(--accent-dim)', color: 'var(--accent)', marginBottom: 12 }}>
+            <Award size={32} />
+          </div>
+          <h2 style={{ margin: '0 0 6px' }}>
+            {positionsSeen === 0 && !freePractice && dueCount === 0
+              ? t('Taktu þér hlé', 'Take a break')
+              : t('Lotu lokið!', 'Session complete!')}
+          </h2>
+          {positionsSeen > 0 && (
+            <div className="muted" style={{ marginBottom: 14 }}>
+              {!freePractice && <div>{t('Nýjar stöður sýndar með ör:', 'New positions shown with an arrow:')} <strong>{sessionStats.previewed}</strong></div>}
+              <div>{freePractice ? t('Stöður æfðar:', 'Positions practised:') : t('Stöður prófaðar úr minni:', 'Positions tested from memory:')} <strong>{sessionStats.reviewed}</strong></div>
+              <div>{t('Réttar í fyrstu tilraun án hjálpar:', 'Correct first time without help:')} <strong>{sessionStats.correct}</strong></div>
+              {sessionStats.assisted > 0 && <div>{t('Kláraðar með hjálp án villu:', 'Completed with help and no mistake:')} <strong>{sessionStats.assisted}</strong></div>}
+              <div>{t('Stöður með villu:', 'Positions with a mistake:')} <strong>{sessionStats.wrong}</strong></div>
+              {sessionStats.skipped > 0 && <div>{t('Sleppt:', 'Skipped:')} <strong>{sessionStats.skipped}</strong></div>}
+              {sessionStats.previewed > 0 && <p>{t('Stöður sem þú lærir með ör telja fyrst til kunnáttu þegar þú svarar þeim rétt úr minni.', 'A position shown with an arrow only counts towards mastery when you recall it correctly from memory.')}</p>}
+            </div>
+          )}
+
+          {!freePractice && positionsSeen >= sessionSize && (
+            <p className="muted">{t('Hámarksfjölda staða í lotunni var náð.', 'You reached the position limit for this session.')}</p>
+          )}
+          {!freePractice && positionsSeen < sessionSize && dueCount === 0 && (
+            <p className="muted">{t('Engar fleiri stöður eru tilbúnar núna í þessari síu.', 'No more positions are ready now in this filter.')}</p>
+          )}
+          {!freePractice && positionsSeen < sessionSize && dueCount > 0 && (
+            <p className="muted">
+              {t('Fleiri stöður bíða næstu lotu. Sama staða kemur aðeins einu sinni í hverri lotu og hámark er á nýjum stöðum.',
+                'More positions are available for the next session. Each position appears at most once per session, and new positions are capped.')}
+            </p>
+          )}
+
+          {dueCount === 0 && Number.isFinite(nextDue) && (
+            <p>{t('Næsta staða tilbúin', 'Next position ready')} {formatRelativeDue(nextDue, language, now)}.</p>
+          )}
+
+          {sessionStats.newlyMastered > 0 && (
+            <div className="tag tag-green" style={{ fontSize: '0.86rem', padding: '5px 12px', marginBottom: 16 }}>
+              {t(`Nýjar kunnaðar stöður: ${sessionStats.newlyMastered}`, `Newly mastered positions: ${sessionStats.newlyMastered}`)}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+            {dueCount > 0 && (
+              <button className="btn btn-primary" onClick={() => startFreshSession(false)}>
+                <Play size={15} /> {t('Byrja næstu lotu', 'Start next session')}
+              </button>
+            )}
+            <button className="btn btn-blue" onClick={() => startFreshSession(true)}>
+              <Flame size={15} /> {t('Frjáls æfing (án framvindu)', 'Free practice (doesn’t count towards mastery)')}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="workspace">
           <div className="board-col">
+            {/* Compact session progress bar */}
+            {!freePractice && (
+              <div style={{ width: '100%', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem' }}>
+                  <span className="muted">
+                    {t('Búið í lotu', 'Done this session')} ({positionsSeen} / {t('hámark', 'max')} {sessionSize})
+                  </span>
+                  <span className="muted">
+                    {t(`Markmið á hverja stöðu: ${masteryTarget}×`, `Target per position: ${masteryTarget}×`)}
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${sessionPct}%` }} />
+                </div>
+              </div>
+            )}
+
             <Board
               fen={fen}
               orientation={orientation}
@@ -642,15 +978,16 @@ export function DrillView({
               lastMove={lastMove}
               shapes={shapes}
               onMove={handleUserMove}
+              animationDuration={timing.animMs}
             />
 
             {currentCard && (
               <div className="move-crumbs">
                 <span className="muted" style={{ fontSize: '0.78rem', marginRight: 4 }}>
-                  Leikjaröð:
+                  {t('Leikjaröð:', 'Line:')}
                 </span>
                 <span className="mono" style={{ fontSize: '0.84rem' }}>
-                  {currentCard.line.length > 0 ? formatLine(currentCard.line) : '(Upphafsstaða)'}
+                  {currentCard.line.length > 0 ? formatLine(currentCard.line) : t('(Upphafsstaða)', '(Starting position)')}
                 </span>
               </div>
             )}
@@ -661,42 +998,52 @@ export function DrillView({
             {/* Session stats */}
             <div className="grid-3">
               <div className="card" style={{ padding: 12 }}>
-                <div className="muted" style={{ fontSize: '0.76rem' }}>Rétt í lotu</div>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Réttar án hjálpar', 'Correct without help')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <CheckCircle2 size={18} /> {sessionStats.correct}
                 </div>
               </div>
               <div className="card" style={{ padding: 12 }}>
-                <div className="muted" style={{ fontSize: '0.76rem' }}>Villur</div>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Stöður með villu', 'Positions with a mistake')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <XCircle size={18} /> {sessionStats.wrong}
                 </div>
               </div>
               <div className="card" style={{ padding: 12 }}>
-                <div className="muted" style={{ fontSize: '0.76rem' }}>Í röð</div>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Lærðar með ör', 'Shown with an arrow')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--warn)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Flame size={18} /> {sessionStats.streak}
+                  <BookOpen size={18} /> {sessionStats.previewed}
                 </div>
               </div>
             </div>
 
             {/* Active feedback banner */}
             <div className={`feedback-banner ${feedback.kind}`}>
-              <div style={{ fontWeight: 700, fontSize: '1rem' }}>{feedback.title}</div>
-              {feedback.detail && <div className="muted" style={{ color: 'var(--text)' }}>{feedback.detail}</div>}
+              <div style={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+                {isLearnPreview && <BookOpen size={16} style={{ color: 'var(--blue)' }} />}
+                {feedback.title[language]}
+              </div>
+              {feedback.detail && (
+                <div className="muted" style={{ color: 'var(--text)' }}>
+                  {feedback.detail[language]}
+                </div>
+              )}
             </div>
 
-            {/* Action buttons */}
+            {/* Action buttons & card details */}
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button className="btn" onClick={showHint} disabled={!currentCard || !waitingUser}>
-                  <Lightbulb size={15} /> Vísbending
+                <button className="btn" onClick={() => showAssistance(false)} disabled={!waitingUser || isLearnPreview}>
+                  <Lightbulb size={15} /> {t('Vísbending', 'Hint')}
                 </button>
-                <button className="btn" onClick={revealAnswer} disabled={!currentCard || !waitingUser}>
-                  <Eye size={15} /> Sýna svar
+                <button className="btn" onClick={() => showAssistance(true)} disabled={!waitingUser || isLearnPreview}>
+                  <Eye size={15} /> {t('Sýna svar', 'Show answer')}
                 </button>
-                <button className="btn" onClick={pickNextCard}>
-                  <SkipForward size={15} /> Næsta staða
+                <button className="btn" onClick={() => {
+                  setSessionStats((s) => ({ ...s, skipped: s.skipped + 1 }));
+                  pickNextCard(freePractice);
+                }} disabled={!waitingUser}>
+                  <SkipForward size={15} /> {t('Næsta staða', 'Skip position')}
                 </button>
               </div>
 
@@ -707,32 +1054,40 @@ export function DrillView({
                     paddingTop: 12,
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 6,
+                    gap: 8,
                     fontSize: '0.86rem',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="muted">Byrjun</span>
-                    <strong>{currentCard.openingName}</strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                    <span className="muted">{t('Byrjun', 'Opening')}</span>
+                    <strong style={{ textAlign: 'right' }}>{openingLabel(currentCard.openingName, language)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="muted">Tíðni á móti þér</span>
-                    <span className="tag tag-blue">{currentCard.weight} skákir</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                    <span className="muted">{t('Tíðni andsvars', 'Reply frequency')}</span>
+                    <span className="tag tag-blue">{formatOppFrequency(currentCard, t)}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="muted">Staða í Spaced Rep</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <span className="muted">{t('Kunnátta þessarar stöðu', 'Mastery for this position')}</span>
+                    <MasteryDots reps={cardProg?.reps ?? 0} target={masteryTarget} />
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.78rem' }}>
+                    {t('Réttar upprifjanir í röð án hjálpar. Villa eða hjálp færir þessa stöðu aftur í 0.',
+                      'Consecutive correct recalls without help. A mistake or help resets this position to 0.')}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                    <span className="muted">{t('Næsta upprifjun', 'Next review')}</span>
                     <span>
                       {cardProg
-                        ? `${cardProg.reps} rétt · ${cardProg.lapses} villur · Næst: ${formatRelativeDue(cardProg.dueAt)}`
-                        : 'Ný staða'}
+                        ? `${formatRelativeDue(cardProg.dueAt, language, now)} (${t(`villur: ${cardProg.lapses}`, `mistakes: ${cardProg.lapses}`)})`
+                        : t('Ný staða', 'New position')}
                     </span>
                   </div>
-                  <div style={{ marginTop: 6 }}>
+                  <div style={{ marginTop: 4 }}>
                     <button
                       className="btn btn-sm"
                       onClick={() => onOpenInExplorer(color, currentCard.line)}
                     >
-                      <Compass size={14} /> Breyta eða skoða í Explorer
+                      <Compass size={14} /> {t('Skoða eða breyta í Kanna', 'View or edit in Explorer')}
                     </button>
                   </div>
                 </div>

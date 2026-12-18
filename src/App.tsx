@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Compass, LayoutDashboard, Settings as SettingsIcon, Swords } from 'lucide-react';
 import type {
   DashboardData,
+  Language,
   ProgressStore,
   RepertoireStore,
   Settings,
@@ -9,7 +10,8 @@ import type {
   TimeClass,
 } from '../shared/types';
 import { api } from './api';
-import type { BackupPayload } from './engine/storage';
+import { loadSettings, type BackupPayload } from './engine/storage';
+import { getTranslator, LanguageContext } from './i18n';
 import { DashboardView } from './components/DashboardView';
 import { DrillView } from './components/DrillView';
 import { ExplorerView } from './components/ExplorerView';
@@ -26,7 +28,10 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [repertoire, setRepertoire] = useState<RepertoireStore>({ white: {}, black: {} });
   const [progress, setProgress] = useState<ProgressStore>({});
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [language, setLanguage] = useState<Language>(() => settings.language === 'en' ? 'en' : 'is');
+  const t = getTranslator(language);
+  const [explorerProxyActive, setExplorerProxyActive] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
@@ -49,18 +54,21 @@ export function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [dash, rep, prog, sett] = await Promise.all([
+      const [dash, rep, prog, sett, proxyOk] = await Promise.all([
         api.getDashboard(),
         api.getRepertoire(),
         api.getProgress(),
         api.getSettings(),
+        api.isExplorerProxyAvailable(),
       ]);
       setDashboard(dash);
       setRepertoire(rep);
       setProgress(prog);
       setSettings(sett);
+      setLanguage(loadSettings().language === 'en' ? 'en' : 'is');
+      setExplorerProxyActive(proxyOk);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Villa við að hlaða gögnum');
+      notify(err instanceof Error ? err.message : getTranslator(loadSettings().language)('Villa við að hlaða gögnum', 'Could not load data'));
     } finally {
       setReady(true);
     }
@@ -69,6 +77,16 @@ export function App() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = t('Skákbyrjanir', 'Opening Driller');
+  }, [language, t]);
+
+  const changeLanguage = (value: Language) => {
+    setLanguage(value);
+    void api.saveSettings({ language: value });
+  };
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -79,14 +97,33 @@ export function App() {
     }
   }, []);
 
+  useEffect(() => {
+    let timer: number | undefined;
+    const scheduleRefresh = () => {
+      const now = Date.now();
+      let next = Infinity;
+      for (const card of Object.values(progress)) {
+        if (card.dueAt > now) next = Math.min(next, card.dueAt);
+      }
+      if (Number.isFinite(next)) {
+        timer = window.setTimeout(() => {
+          refreshDashboard();
+          scheduleRefresh();
+        }, Math.min(next - now, 2_147_483_647));
+      }
+    };
+    scheduleRefresh();
+    return () => window.clearTimeout(timer);
+  }, [progress, refreshDashboard]);
+
   const handleSync = async () => {
     setSyncing(true);
     try {
       const dash = await api.syncGames((msg) => setStatusText(msg));
       setDashboard(dash);
-      notify(`Sótti ${dash.profile.totalGamesCached} skákir!`);
+      notify(t(`Sótti ${dash.profile.totalGamesCached} skákir!`, `Loaded ${dash.profile.totalGamesCached} games!`));
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Samstilling mistókst');
+      notify(err instanceof Error ? err.message : t('Samstilling mistókst', 'Sync failed'));
     } finally {
       setSyncing(false);
       setStatusText(null);
@@ -138,10 +175,11 @@ export function App() {
       setRepertoire(bRes.repertoire);
       await refreshDashboard();
       notify(
-        `Tilbúið! Sótti ${dash.profile.totalGamesCached} skákir og smíðaði ${wRes.result.totalInRepertoire} hvítar + ${bRes.result.totalInRepertoire} svartar stöður.`,
+        t(`Tilbúið! Sótti ${dash.profile.totalGamesCached} skákir og smíðaði ${wRes.result.totalInRepertoire} hvítar + ${bRes.result.totalInRepertoire} svartar stöður.`,
+          `Loaded ${dash.profile.totalGamesCached} games and built ${wRes.result.totalInRepertoire} White and ${bRes.result.totalInRepertoire} Black positions.`),
       );
     } else {
-      notify(`Sótti ${dash.profile.totalGamesCached} skákir!`);
+      notify(t(`Sótti ${dash.profile.totalGamesCached} skákir!`, `Loaded ${dash.profile.totalGamesCached} games!`));
     }
     setStatusText(null);
   };
@@ -159,12 +197,15 @@ export function App() {
     setBuildingColor(color);
     try {
       const minG = (dashboard?.profile.totalGamesCached ?? 0) >= 300 ? 3 : 2;
+      const hasCommunity = Boolean(settings?.lichessToken?.trim()) || explorerProxyActive;
       const res = await api.autoBuildRepertoire(
         {
           color,
           style: settings?.defaultBuildStyle ?? 'human',
           minGames: minG,
-          maxPly: 10,
+          maxPly: 14,
+          minReachPct: 2,
+          opponentSource: hasCommunity ? 'mixed' : 'games',
           overwriteExisting: false,
         },
         (msg) => setStatusText(msg),
@@ -172,10 +213,11 @@ export function App() {
       setRepertoire(res.repertoire);
       await refreshDashboard();
       notify(
-        `Smíðaði ${color === 'w' ? 'hvítt' : 'svart'} repertoire: +${res.result.added} nýjar stöður (${res.result.totalInRepertoire} alls)!`,
+        t(`Smíðaði ${color === 'w' ? 'hvítt' : 'svart'} repertoire: +${res.result.added} nýjar stöður (${res.result.totalInRepertoire} alls)!`,
+          `Built the ${color === 'w' ? 'White' : 'Black'} repertoire: +${res.result.added} new positions (${res.result.totalInRepertoire} total)!`),
       );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Sjálfvirk smíði mistókst');
+      notify(err instanceof Error ? err.message : t('Sjálfvirk smíði mistókst', 'Auto-build failed'));
     } finally {
       setBuildingColor(null);
       setStatusText(null);
@@ -220,12 +262,12 @@ export function App() {
     Object.keys(repertoire.white).length === 0 &&
     Object.keys(repertoire.black).length === 0;
 
-  return (
+  const layout = (
     <div className="app-layout">
       <header className="topbar">
         <div className="brand">
           <div className="brand-icon">♞</div>
-          <span>Skákbyrjanir</span>
+          <span>{t('Skákbyrjanir', 'Opening Driller')}</span>
         </div>
 
         {needsSetup ? (
@@ -234,13 +276,13 @@ export function App() {
               className={`nav-tab ${!showWelcomeGuide ? 'active' : ''}`}
               onClick={() => setShowWelcomeGuide(false)}
             >
-              Uppsetning
+              {t('Uppsetning', 'Setup')}
             </button>
             <button
               className={`nav-tab ${showWelcomeGuide ? 'active' : ''}`}
               onClick={() => setShowWelcomeGuide(true)}
             >
-              <BookOpen size={16} /> Hvernig virkar?
+              <BookOpen size={16} /> {t('Hvernig virkar?', 'How it works')}
             </button>
           </nav>
         ) : (
@@ -252,35 +294,53 @@ export function App() {
                 refreshDashboard();
               }}
             >
-              <LayoutDashboard size={16} /> Yfirlit
+              <LayoutDashboard size={16} /> {t('Yfirlit', 'Dashboard')}
             </button>
             <button
               className={`nav-tab ${tab === 'drill' ? 'active' : ''}`}
               onClick={() => setTab('drill')}
             >
-              <Swords size={16} /> Æfa (Drill)
-              {totalDue > 0 && <span className="nav-badge">{totalDue}</span>}
+              <Swords size={16} /> {t('Æfa', 'Drill')}
+              {totalDue > 0 && <span className="nav-badge" title={t('Tilbúnar stöður fyrir báða liti', 'Positions ready for both colours')}>{totalDue}</span>}
             </button>
             <button
               className={`nav-tab ${tab === 'explorer' ? 'active' : ''}`}
               onClick={() => setTab('explorer')}
             >
-              <Compass size={16} /> Kanna &amp; Smíða
+              <Compass size={16} /> {t('Kanna og smíða', 'Explore & build')}
             </button>
             <button
               className={`nav-tab ${tab === 'guide' ? 'active' : ''}`}
               onClick={() => setTab('guide')}
             >
-              <BookOpen size={16} /> Hvernig virkar?
+              <BookOpen size={16} /> {t('Hvernig virkar?', 'How it works')}
             </button>
             <button
               className={`nav-tab ${tab === 'settings' ? 'active' : ''}`}
               onClick={() => setTab('settings')}
             >
-              <SettingsIcon size={16} /> Stillingar
+              <SettingsIcon size={16} /> {t('Stillingar', 'Settings')}
             </button>
           </nav>
         )}
+        <div className="language-switch" role="group" aria-label={t('Tungumál', 'Language')}>
+          <button type="button" className="nav-tab language-button" lang="is" title="Íslenska" aria-label="Íslenska" aria-pressed={language === 'is'} onClick={() => changeLanguage('is')}>
+            <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
+              <rect width="25" height="18" fill="#02529c" />
+              <path d="M0 9h25M9 0v18" stroke="#fff" strokeWidth="4" />
+              <path d="M0 9h25M9 0v18" stroke="#dc1e35" strokeWidth="2" />
+            </svg>
+          </button>
+          <button type="button" className="nav-tab language-button" lang="en" title="English" aria-label="English" aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>
+            <svg viewBox="0 0 25 18" aria-hidden="true" focusable="false">
+              <rect width="25" height="18" fill="#012169" />
+              <path d="M0 0l25 18M25 0L0 18" stroke="#fff" strokeWidth="3" />
+              <path d="M0 0l25 18M25 0L0 18" stroke="#c8102e" strokeWidth="1" />
+              <path d="M0 9h25M12.5 0v18" stroke="#fff" strokeWidth="5" />
+              <path d="M0 9h25M12.5 0v18" stroke="#c8102e" strokeWidth="3" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <main className="main-content">
@@ -310,6 +370,9 @@ export function App() {
               <DashboardView
                 dashboard={dashboard}
                 repertoire={repertoire}
+                progress={progress}
+                settings={settings}
+                explorerProxyActive={explorerProxyActive}
                 syncing={syncing}
                 buildingColor={buildingColor}
                 onSync={handleSync}
@@ -317,6 +380,13 @@ export function App() {
                 onDrillOpening={drillOpeningFamily}
                 onQuickAutoBuild={handleQuickAutoBuild}
                 onOpenInExplorer={openInExplorer}
+                onRepertoireUpdated={(rep) => {
+                  setRepertoire(rep);
+                  refreshDashboard();
+                }}
+                onGoSettings={() => setTab('settings')}
+                onNotify={notify}
+                onStatus={setStatusText}
               />
             )}
 
@@ -327,6 +397,11 @@ export function App() {
                 initialPrefixLine={drillPrefixLine}
                 repertoire={repertoire}
                 progress={progress}
+                settings={settings}
+                onSettingsUpdated={(s) => {
+                  setSettings(s);
+                  refreshDashboard();
+                }}
                 onProgressUpdated={(prog) => {
                   setProgress(prog);
                   refreshDashboard();
@@ -340,12 +415,17 @@ export function App() {
                 initialColor={explorerColor}
                 initialLine={explorerLine}
                 repertoire={repertoire}
+                progress={progress}
+                settings={settings}
+                explorerProxyActive={explorerProxyActive}
                 onRepertoireUpdated={(rep) => {
                   setRepertoire(rep);
                   refreshDashboard();
                 }}
                 onDrillBranch={drillBranch}
+                onDrillOpening={drillOpeningFamily}
                 onNotify={notify}
+                onStatus={setStatusText}
                 onGoSettings={() => setTab('settings')}
               />
             )}
@@ -363,20 +443,25 @@ export function App() {
             {tab === 'settings' && (
               <SettingsView
                 settings={settings}
-                onSettingsSaved={setSettings}
+                explorerProxyActive={explorerProxyActive}
+                onSettingsSaved={async (s) => {
+                  setSettings(s);
+                  setProgress(await api.getProgress());
+                  refreshDashboard();
+                }}
                 onSync={handleSync}
                 onBackupImported={loadAll}
                 onResetProgress={async () => {
                   const res = await api.resetProgress('all');
                   setProgress(res.progress);
                   await refreshDashboard();
-                  notify('Æfingaframvinda endurstillt');
+                  notify(t('Æfingaframvinda endurstillt', 'Practice progress reset'));
                 }}
                 onClearRepertoire={async () => {
                   const res = await api.clearRepertoire('all');
                   setRepertoire(res.repertoire);
                   await refreshDashboard();
-                  notify('Repertoire hreinsað');
+                  notify(t('Æfingatré hreinsað', 'Repertoire cleared'));
                 }}
                 onNotify={notify}
               />
@@ -388,4 +473,6 @@ export function App() {
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
+
+  return <LanguageContext.Provider value={language}>{layout}</LanguageContext.Provider>;
 }

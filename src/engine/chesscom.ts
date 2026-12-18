@@ -7,6 +7,7 @@ import type {
   StoredGame,
   TimeClass,
 } from '../../shared/types';
+import { getTranslator } from '../i18n';
 
 const MAX_OPENING_PLIES = 28;
 
@@ -67,13 +68,13 @@ function normalizeResult(resultStr: string): GameResult {
   return 'L';
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson<T>(url: string, t: ReturnType<typeof getTranslator>): Promise<T> {
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (res.status === 404) {
-    throw new Error('Notandanafn fannst ekki á Chess.com');
+    throw new Error(t('Notandanafn fannst ekki á Chess.com', 'Username not found on Chess.com'));
   }
   if (!res.ok) {
-    throw new Error(`Chess.com API villa (${res.status})`);
+    throw new Error(t(`Chess.com API villa (${res.status})`, `Chess.com API error (${res.status})`));
   }
   return (await res.json()) as T;
 }
@@ -82,18 +83,21 @@ export async function syncChessComGames(
   settings: Settings,
   onProgress?: (status: string) => void,
 ): Promise<GamesCache> {
+  const t = getTranslator(settings.language);
   const username = settings.username.trim().toLowerCase();
   if (!username) {
-    throw new Error('Notandanafn á Chess.com vantar');
+    throw new Error(t('Notandanafn á Chess.com vantar', 'Chess.com username is missing'));
   }
 
-  onProgress?.(`Sæki prófíl fyrir ${username}...`);
+  onProgress?.(t(`Sæki prófíl fyrir ${username}...`, `Fetching the profile for ${username}...`));
   const [stats, archivesData] = await Promise.all([
     fetchJson<Record<string, unknown>>(
       `https://api.chess.com/pub/player/${encodeURIComponent(username)}/stats`,
+      t,
     ),
     fetchJson<{ archives: string[] }>(
       `https://api.chess.com/pub/player/${encodeURIComponent(username)}/games/archives`,
+      t,
     ),
   ]);
 
@@ -110,11 +114,11 @@ export async function syncChessComGames(
   for (let i = 0; i < targetArchives.length; i += batchSize) {
     const batch = targetArchives.slice(i, i + batchSize);
     const doneCount = Math.min(i + batch.length, targetArchives.length);
-    onProgress?.(`Sæki skákir (${doneCount}/${targetArchives.length} mánuðir)...`);
+    onProgress?.(t(`Sæki skákir (${doneCount}/${targetArchives.length} mánuðir)...`, `Fetching games (${doneCount}/${targetArchives.length} months)...`));
 
     const responses = await Promise.all(
       batch.map((url) =>
-        fetchJson<{ games?: ChessComGame[] }>(url).catch(() => ({ games: [] })),
+        fetchJson<{ games?: ChessComGame[] }>(url, t).catch(() => ({ games: [] })),
       ),
     );
 

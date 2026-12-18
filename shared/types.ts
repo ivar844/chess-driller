@@ -3,6 +3,10 @@ export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily' | 'classical';
 export type GameResult = 'W' | 'D' | 'L';
 export type GameSource = 'chesscom' | 'lichess';
 
+export type DrillSpeed = 'instant' | 'quick' | 'fast' | 'normal' | 'relaxed' | 'slow';
+export type Language = 'is' | 'en';
+export type OpponentSource = 'games' | 'lichess' | 'mixed';
+
 export interface Settings {
   username: string; // Chess.com username (optional if lichessUsername is set)
   lichessUsername: string; // Lichess username (optional if username is set)
@@ -12,6 +16,17 @@ export interface Settings {
   lichessRatings: number[]; // e.g. [1200, 1400, 1600]
   drillStartFromMoveOne: boolean;
   defaultBuildStyle: 'human' | 'engine' | 'played';
+  masteryTarget: number; // consecutive correct reps to count as mastered (default 5)
+  sessionSize: number; // cards per drill session (default 16)
+  maxNewPerSession: number; // max brand-new cards per session (default 8)
+  drillSpeed: DrillSpeed; // opponent reply speed (default 'fast')
+  learnNewFirst: boolean; // show new card move once before testing (default true)
+  revealOnMistake: boolean;
+  reviewStartMinutes: number;
+  reviewMaxMinutes: number;
+  retryMinutes: number;
+  previewMinutes: number;
+  language: Language;
 }
 
 export interface StoredGame {
@@ -113,9 +128,12 @@ export interface RepertoireEntry {
   line: string[];
   openingName: string;
   note: string;
-  source: 'human' | 'engine' | 'played' | 'manual' | 'pgn';
+  source: 'human' | 'engine' | 'played' | 'manual' | 'pgn' | 'catalog';
   evalCp?: number;
-  weight: number; // frequency weight (games encountered)
+  weight: number; // frequency weight (games encountered or scaled probability)
+  oppMoveSharePct?: number; // % of games where opponent plays the last move from parent pos
+  reachPct?: number; // cumulative % likelihood of reaching this position from root
+  statsSource?: OpponentSource;
   addedAt: number;
 }
 
@@ -134,6 +152,8 @@ export interface CardProgress {
   dueAt: number; // epoch ms
   lastReviewedAt: number;
   lastCorrect: boolean;
+  totalCorrect?: number;
+  totalWrong?: number;
 }
 
 export type ProgressStore = Record<string, CardProgress>; // key = `${color}:${posKey}`
@@ -204,6 +224,10 @@ export interface AutoBuildRequest {
   maxPly: number;
   overwriteExisting: boolean;
   startLine?: string[];
+  openingLabel?: string;
+  opponentSource?: OpponentSource;
+  minReachPct?: number; // e.g. 2 means stop expanding lines below 2% cumulative probability
+  maxEntries?: number;
 }
 
 export interface AutoBuildResult {

@@ -7,6 +7,7 @@ import type {
   StoredGame,
   TimeClass,
 } from '../../shared/types';
+import { getTranslator } from '../i18n';
 
 const MAX_OPENING_PLIES = 28;
 const MAX_LICHESS_GAMES = 1500;
@@ -79,9 +80,10 @@ export async function syncLichessGames(
   settings: Settings,
   onProgress?: (status: string) => void,
 ): Promise<GamesCache> {
+  const t = getTranslator(settings.language);
   const username = settings.lichessUsername.trim();
   if (!username) {
-    throw new Error('Lichess notandanafn vantar');
+    throw new Error(t('Lichess notandanafn vantar', 'Lichess username is missing'));
   }
 
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -89,21 +91,21 @@ export async function syncLichessGames(
     headers.Authorization = `Bearer ${settings.lichessToken.trim()}`;
   }
 
-  onProgress?.(`Sæki Lichess prófíl fyrir ${username}...`);
+  onProgress?.(t(`Sæki Lichess prófíl fyrir ${username}...`, `Fetching the Lichess profile for ${username}...`));
   const userRes = await fetch(`https://lichess.org/api/user/${encodeURIComponent(username)}`, {
     headers,
   });
   if (userRes.status === 404) {
-    throw new Error(`Notandinn „${username}“ fannst ekki á Lichess`);
+    throw new Error(t(`Notandinn „${username}“ fannst ekki á Lichess`, `User “${username}” was not found on Lichess`));
   }
   if (!userRes.ok) {
-    throw new Error(`Lichess API villa (${userRes.status})`);
+    throw new Error(t(`Lichess API villa (${userRes.status})`, `Lichess API error (${userRes.status})`));
   }
   const userJson = (await userRes.json()) as LichessUserJson;
 
   const perfTypes = mapTimeClassesToLichessPerfTypes(settings.timeClasses);
   if (perfTypes.length === 0) {
-    throw new Error('Enginn gildur tímaflokkur valinn fyrir Lichess');
+    throw new Error(t('Enginn gildur tímaflokkur valinn fyrir Lichess', 'No supported Lichess time control selected'));
   }
 
   const params = new URLSearchParams({
@@ -127,13 +129,13 @@ export async function syncLichessGames(
     gamesHeaders.Authorization = `Bearer ${settings.lichessToken.trim()}`;
   }
 
-  onProgress?.(`Sæki skákir frá Lichess fyrir ${username}...`);
+  onProgress?.(t(`Sæki skákir frá Lichess fyrir ${username}...`, `Fetching Lichess games for ${username}...`));
   const gamesRes = await fetch(
     `https://lichess.org/api/games/user/${encodeURIComponent(username)}?${params.toString()}`,
     { headers: gamesHeaders },
   );
   if (!gamesRes.ok) {
-    throw new Error(`Gat ekki sótt Lichess skákir (${gamesRes.status})`);
+    throw new Error(t(`Gat ekki sótt Lichess skákir (${gamesRes.status})`, `Could not fetch Lichess games (${gamesRes.status})`));
   }
 
   const games: StoredGame[] = [];
@@ -202,7 +204,7 @@ export async function syncLichessGames(
         processLine(buffer.slice(0, idx));
         buffer = buffer.slice(idx + 1);
         if (games.length > 0 && games.length % 25 === 0) {
-          onProgress?.(`Sæki Lichess skákir (${games.length} skákir sóttar)...`);
+          onProgress?.(t(`Sæki Lichess skákir (${games.length} skákir sóttar)...`, `Fetching Lichess games (${games.length} loaded)...`));
         }
       }
     }

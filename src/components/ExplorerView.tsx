@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import {
+  BookPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -18,22 +19,32 @@ import {
   User,
 } from 'lucide-react';
 import type {
+  OpponentSource,
   PositionAnalysis,
   PositionStats,
+  ProgressStore,
   RepertoireStore,
+  Settings,
   SideColor,
 } from '../../shared/types';
 import { api } from '../api';
 import { getLegalDests, playTone, toPosKey } from '../chessUtils';
+import { openingLabel, useLanguage, useText } from '../i18n';
 import { Board } from './Board';
+import { OpeningCatalogPanel } from './OpeningCatalogPanel';
 
 interface ExplorerViewProps {
   initialColor: SideColor;
   initialLine: string[];
   repertoire: RepertoireStore;
+  progress: ProgressStore;
+  settings: Settings | null;
+  explorerProxyActive?: boolean;
   onRepertoireUpdated: (rep: RepertoireStore) => void;
   onDrillBranch: (color: SideColor, line: string[]) => void;
+  onDrillOpening: (color: SideColor, openingFamily: string) => void;
   onNotify: (msg: string) => void;
+  onStatus: (msg: string | null) => void;
   onGoSettings: () => void;
 }
 
@@ -41,11 +52,20 @@ export function ExplorerView({
   initialColor,
   initialLine,
   repertoire,
+  progress,
+  settings,
+  explorerProxyActive = false,
   onRepertoireUpdated,
   onDrillBranch,
+  onDrillOpening,
   onNotify,
+  onStatus,
   onGoSettings,
 }: ExplorerViewProps) {
+  const t = useText();
+  const language = useLanguage();
+  const hasLichessToken = Boolean(settings?.lichessToken?.trim()) || explorerProxyActive;
+
   const [color, setColor] = useState<SideColor>(initialColor);
   const [flipped, setFlipped] = useState(false);
   const [moves, setMoves] = useState<string[]>(initialLine);
@@ -57,9 +77,14 @@ export function ExplorerView({
 
   // Auto-build panel state
   const [showAutoBuild, setShowAutoBuild] = useState(false);
+  const [showCatalog, setShowCatalog] = useState(false);
   const [buildStyle, setBuildStyle] = useState<'human' | 'engine' | 'played'>('human');
+  const [opponentSource, setOpponentSource] = useState<OpponentSource>(
+    hasLichessToken ? 'mixed' : 'games',
+  );
   const [minGames, setMinGames] = useState(3);
-  const [maxPly, setMaxPly] = useState(10);
+  const [minReachPct, setMinReachPct] = useState(2);
+  const [maxPly, setMaxPly] = useState(14);
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [buildFromHere, setBuildFromHere] = useState(false);
   const [building, setBuilding] = useState(false);
@@ -74,6 +99,12 @@ export function ExplorerView({
     setPly(initialLine.length);
     setFlipped(false);
   }, [initialColor, initialLine]);
+
+  useEffect(() => {
+    if (hasLichessToken && opponentSource === 'games') {
+      setOpponentSource('mixed');
+    }
+  }, [hasLichessToken]);
 
   const { fen, lastMove, turn, activeLine, chess } = useMemo(() => {
     const c = new Chess();
@@ -113,7 +144,6 @@ export function ExplorerView({
     }).length;
   }, [repMap, activeLine]);
 
-  // Fetch Chess.com position stats + Lichess Cloud Eval whenever position changes
   useEffect(() => {
     let cancelled = false;
     setLoadingAnalysis(true);
@@ -200,9 +230,9 @@ export function ExplorerView({
         altMoves,
       });
       onRepertoireUpdated(res.repertoire);
-      onNotify(`Vistað í ${color === 'w' ? 'hvítt' : 'svart'} repertoire: ${moveSan}`);
+      onNotify(t(`Vistaður leikur: ${moveSan}`, `Saved move: ${moveSan}`));
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Villa við vistun');
+      onNotify(err instanceof Error ? err.message : t('Villa við vistun', 'Could not save the move'));
     }
   };
 
@@ -210,7 +240,7 @@ export function ExplorerView({
     try {
       const res = await api.deleteRepertoireEntry(color, posKey);
       onRepertoireUpdated(res.repertoire);
-      onNotify('Fjarlægt úr repertoire');
+      onNotify(t('Fjarlægt úr æfingatrénu', 'Removed from repertoire'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Villa');
     }
@@ -219,23 +249,34 @@ export function ExplorerView({
   const runAutoBuild = async () => {
     setBuilding(true);
     try {
-      const res = await api.autoBuildRepertoire({
-        color,
-        style: buildStyle,
-        minGames,
-        maxPly: buildFromHere && activeLine.length > 0 ? Math.max(maxPly, activeLine.length + 6) : maxPly,
-        overwriteExisting,
-        startLine: buildFromHere && activeLine.length > 0 ? activeLine : undefined,
-      });
+      const effectiveSource = !hasLichessToken ? 'games' : opponentSource;
+      const res = await api.autoBuildRepertoire(
+        {
+          color,
+          style: buildStyle,
+          minGames,
+          minReachPct,
+          opponentSource: effectiveSource,
+          maxPly:
+            buildFromHere && activeLine.length > 0
+              ? Math.max(maxPly, activeLine.length + 8)
+              : maxPly,
+          overwriteExisting,
+          startLine: buildFromHere && activeLine.length > 0 ? activeLine : undefined,
+        },
+        (msg) => onStatus(msg),
+      );
       onRepertoireUpdated(res.repertoire);
       onNotify(
-        `Smíði lokið! +${res.result.added} nýjar stöður, ${res.result.updated} uppfærðar (alls ${res.result.totalInRepertoire} í tré).`,
+        t(`Smíði lokið! +${res.result.added} nýjar stöður, ${res.result.updated} uppfærðar (alls ${res.result.totalInRepertoire} í tré).`,
+          `Build complete! ${res.result.added} new, ${res.result.updated} updated (${res.result.totalInRepertoire} total).`),
       );
       setShowAutoBuild(false);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Sjálfvirk smíði mistókst');
+      onNotify(err instanceof Error ? err.message : t('Sjálfvirk smíði mistókst', 'Auto-build failed'));
     } finally {
       setBuilding(false);
+      onStatus(null);
     }
   };
 
@@ -244,21 +285,21 @@ export function ExplorerView({
     try {
       const res = await api.importPgn(color, pgnText);
       onRepertoireUpdated(res.repertoire);
-      onNotify(`Flutti inn ${res.result.imported} stöður úr PGN!`);
+      onNotify(t(`Flutti inn ${res.result.imported} stöður úr PGN!`, `Imported ${res.result.imported} positions from PGN!`));
       setPgnText('');
       setShowPgn(false);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'PGN innflutningur mistókst');
+      onNotify(err instanceof Error ? err.message : t('PGN innflutningur mistókst', 'PGN import failed'));
     }
   };
 
   const handleExportPgn = async () => {
     try {
       const res = await api.exportPgn(color);
-      setPgnText(res.pgn || '(Ekkert í repertoire til að flytja út)');
+      setPgnText(res.pgn || t('(Ekkert í æfingatrénu til að flytja út)', '(Nothing to export)'));
       setShowPgn(true);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Útflutningur mistókst');
+      onNotify(err instanceof Error ? err.message : t('Útflutningur mistókst', 'Export failed'));
     }
   };
 
@@ -293,6 +334,11 @@ export function ExplorerView({
     return out;
   }, [savedEntry, isMyTurn, analysis]);
 
+  const totalLichessGames = useMemo(
+    () => (analysis?.lichessMoves ?? []).reduce((sum, m) => sum + m.games, 0),
+    [analysis],
+  );
+
   const dests = useMemo(() => getLegalDests(chess), [chess]);
   const orientation = (flipped ? color === 'b' : color === 'w') ? 'white' : 'black';
   const turnColor = turn === 'w' ? 'white' : 'black';
@@ -313,7 +359,7 @@ export function ExplorerView({
                 setFlipped(false);
               }}
             >
-              ♔ Hvítt ({Object.keys(repertoire.white).length})
+              ♔ {t('Hvítt', 'White')} ({Object.keys(repertoire.white).length})
             </button>
             <button
               className={`pill ${color === 'b' ? 'active' : ''}`}
@@ -322,12 +368,12 @@ export function ExplorerView({
                 setFlipped(false);
               }}
             >
-              ♚ Svart ({Object.keys(repertoire.black).length})
+              ♚ {t('Svart', 'Black')} ({Object.keys(repertoire.black).length})
             </button>
           </div>
 
           <span className="muted" style={{ fontWeight: 600 }}>
-            {stats?.openingName ?? (activeLine.length === 0 ? 'Upphafsstaða' : 'Byrjun')}
+            {openingLabel(stats?.openingName ?? (activeLine.length === 0 ? 'Upphafsstaða' : 'Byrjun'), language)}
           </span>
         </div>
 
@@ -336,31 +382,66 @@ export function ExplorerView({
             <button
               className="btn btn-blue btn-sm"
               onClick={() => onDrillBranch(color, activeLine)}
-              title="Æfa aðeins stöður sem byrja á núverandi leikjaröð"
+              title={t('Æfa aðeins stöður sem byrja á núverandi leikjaröð', 'Practise positions from the current line')}
             >
-              <Play size={14} /> {activeLine.length > 0 ? `Æfa héðan (${branchCardCount})` : `Æfa (${branchCardCount})`}
+              <Play size={14} /> {activeLine.length > 0 ? t('Æfa héðan', 'Practise from here') : t('Æfa', 'Practise')} ({branchCardCount})
             </button>
           )}
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              setShowCatalog((v) => !v);
+              setShowAutoBuild(false);
+              setShowPgn(false);
+            }}
+          >
+            <BookPlus size={14} /> {t('Byrjanasafn', 'Opening catalogue')}
+          </button>
           <button
             className="btn btn-primary btn-sm"
             onClick={() => {
               setShowAutoBuild((v) => !v);
+              setShowCatalog(false);
               setShowPgn(false);
             }}
           >
-            <Sparkles size={14} /> Sjálfvirk smíði
+            <Sparkles size={14} /> {t('Sjálfvirk smíði', 'Auto-build')}
           </button>
           <button
             className="btn btn-sm"
             onClick={() => {
               setShowPgn((v) => !v);
               setShowAutoBuild(false);
+              setShowCatalog(false);
             }}
           >
-            <Upload size={14} /> PGN inn/út
+            <Upload size={14} /> {t('PGN inn/út', 'PGN import/export')}
           </button>
         </div>
       </div>
+
+      {/* Opening Catalog drawer */}
+      {showCatalog && (
+        <OpeningCatalogPanel
+          initialColor={color}
+          repertoire={repertoire}
+          progress={progress}
+          settings={settings}
+          explorerProxyActive={explorerProxyActive}
+          onRepertoireUpdated={onRepertoireUpdated}
+          onDrillOpening={onDrillOpening}
+          onOpenInExplorer={(c, line) => {
+            setColor(c);
+            setMoves(line);
+            setPly(line.length);
+            setShowCatalog(false);
+          }}
+          onGoSettings={onGoSettings}
+          onNotify={onNotify}
+          onStatus={onStatus}
+          onClose={() => setShowCatalog(false)}
+        />
+      )}
 
       {/* Auto-build drawer */}
       {showAutoBuild && (
@@ -368,48 +449,90 @@ export function ExplorerView({
           <div className="card-header">
             <h3 className="card-title">
               <Sparkles size={16} style={{ color: 'var(--accent)' }} />
-              Sjálfvirk smíði fyrir {color === 'w' ? 'Hvítt' : 'Svart'}
+              {t('Sjálfvirk smíði fyrir', 'Auto-build for')} {color === 'w' ? t('hvítt', 'White') : t('svart', 'Black')}
             </h3>
             <span className="muted">
-              Gengur í gegnum algengustu stöðurnar úr Chess.com skákunum þínum og velur svörin
+              {t('Fer dýpra á algengum aðallínum og stoppar á sjaldgæfum hliðarlínum.', 'Builds deeper common lines and stops early on rare branches.')}
             </span>
           </div>
-          <div className="grid-3">
+
+          <div className="grid-2">
             <div className="form-field">
-              <label>Stíll á svörum</label>
+              <label>{t('Heimild mótsvara andstæðinga', 'Source of opponent replies')}</label>
+              <select
+                className="input"
+                value={hasLichessToken ? opponentSource : 'games'}
+                onChange={(e) => setOpponentSource(e.target.value as OpponentSource)}
+              >
+                <option value="mixed" disabled={!hasLichessToken}>
+                  {t('Blandað: mínar skákir + Lichess', 'Mixed: my games + Lichess')} {hasLichessToken ? t('(mælt með)', '(recommended)') : t('(þarf Lichess lykil)', '(requires a Lichess token)')}
+                </option>
+                <option value="lichess" disabled={!hasLichessToken}>
+                  {t('Lichess samfélag', 'Lichess community')} {!hasLichessToken && t('(þarf Lichess lykil)', '(requires a Lichess token)')}
+                </option>
+                <option value="games">{t('Eingöngu mínar eigin skákir', 'My games only')}</option>
+              </select>
+              {!hasLichessToken && (
+                <span className="muted" style={{ fontSize: '0.78rem' }}>
+                  {t('Viltu líka algengustu andsvör samfélagsins?', 'Want common replies from the community too?')}{' '}
+                  <button
+                    className="btn btn-sm"
+                    style={{ padding: '1px 7px', fontSize: '0.76rem', marginLeft: 4 }}
+                    onClick={onGoSettings}
+                  >
+                    {t('Setja inn ókeypis Lichess lykil', 'Add a free Lichess token')}
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <div className="form-field">
+              <label>{t('Stíll á þínum svörum', 'Your reply style')}</label>
               <select
                 className="input"
                 value={buildStyle}
                 onChange={(e) => setBuildStyle(e.target.value as 'human' | 'engine' | 'played')}
               >
-                <option value="human">👤 Hagnýtur / Human + Cloud Eval (mælt með)</option>
-                <option value="engine">🏆 Hreinn Stockfish (Cloud Eval #1)</option>
-                <option value="played">♟️ Það sem ég spila oftast í dag</option>
+                <option value="human">{t('👤 Hagnýtur + Cloud Eval (mælt með)', '👤 Practical + Cloud Eval (recommended)')}</option>
+                <option value="engine">{t('🏆 Hreinn Stockfish (Cloud Eval #1)', '🏆 Best Stockfish move (Cloud Eval #1)')}</option>
+                <option value="played">{t('♟️ Það sem ég spila oftast', '♟️ My most played move')}</option>
               </select>
             </div>
+          </div>
+
+          <div className="grid-3">
             <div className="form-field">
-              <label>Lágmarksfjöldi skáka í stöðu</label>
+              <label>{t('Líkindamörk', 'Minimum likelihood')}</label>
+              <select
+                className="input"
+                value={minReachPct}
+                onChange={(e) => setMinReachPct(Number(e.target.value))}
+              >
+                <option value={5}>{t('≥ 5% (aðallínur)', '≥ 5% (main lines)')}</option>
+                <option value={2}>{t('≥ 2% (mælt með)', '≥ 2% (recommended)')}</option>
+                <option value={1}>{t('≥ 1% (ítarlegt)', '≥ 1% (detailed)')}</option>
+              </select>
+            </div>
+
+            <div className="form-field">
+              <label>{t('Lágmark úr þínum skákum', 'Minimum from your games')}</label>
               <select
                 className="input"
                 value={minGames}
                 onChange={(e) => setMinGames(Number(e.target.value))}
               >
-                <option value={2}>≥ 2 skákir (ítarlegt)</option>
-                <option value={3}>≥ 3 skákir (hæfilegt)</option>
-                <option value={5}>≥ 5 skákir (bara aðallínur)</option>
+                {[2, 3, 5].map((games) => <option key={games} value={games}>≥ {games} {t('skákir', 'games')}</option>)}
               </select>
             </div>
+
             <div className="form-field">
-              <label>Hámarksdýpt (hálfleikir)</label>
+              <label>{t('Hámarksdýpt', 'Maximum depth')}</label>
               <select
                 className="input"
                 value={maxPly}
                 onChange={(e) => setMaxPly(Number(e.target.value))}
               >
-                <option value={8}>8 hálfleikir (4 leikir)</option>
-                <option value={10}>10 hálfleikir (5 leikir)</option>
-                <option value={12}>12 hálfleikir (6 leikir)</option>
-                <option value={14}>14 hálfleikir (7 leikir)</option>
+                {[10, 12, 14, 16, 18, 20].map((depth) => <option key={depth} value={depth}>{t(`${depth} hálfleikir`, `${depth} half-moves`)}</option>)}
               </select>
             </div>
           </div>
@@ -422,7 +545,7 @@ export function ExplorerView({
                   checked={overwriteExisting}
                   onChange={(e) => setOverwriteExisting(e.target.checked)}
                 />
-                Yfirskrifa stöður sem eru þegar í æfingatrénu
+                {t('Yfirskrifa stöður sem eru þegar í æfingatrénu', 'Overwrite existing repertoire positions')}
               </label>
               {activeLine.length > 0 && (
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.86rem', cursor: 'pointer' }}>
@@ -431,17 +554,17 @@ export function ExplorerView({
                     checked={buildFromHere}
                     onChange={(e) => setBuildFromHere(e.target.checked)}
                   />
-                  Smíða bara út frá núverandi stöðu á borðinu
+                  {t('Smíða bara út frá núverandi stöðu á borðinu', 'Build only from the current position')}
                 </label>
               )}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn btn-sm" onClick={() => setShowAutoBuild(false)}>
-                Hætta við
+                {t('Hætta við', 'Cancel')}
               </button>
               <button className="btn btn-primary" onClick={runAutoBuild} disabled={building}>
                 <Sparkles size={15} className={building ? 'spinner' : undefined} />
-                {building ? 'Smíða og sæki Cloud Eval...' : 'Smíða repertoire núna'}
+                {building ? t('Smíða og sæki Cloud Eval...', 'Building and fetching Cloud Eval...') : t('Smíða æfingatré núna', 'Build repertoire now')}
               </button>
             </div>
           </div>
@@ -452,25 +575,25 @@ export function ExplorerView({
       {showPgn && (
         <div className="card">
           <div className="card-header">
-            <h3 className="card-title">PGN Innflutningur &amp; Útflutningur ({color === 'w' ? 'Hvítt' : 'Svart'})</h3>
+            <h3 className="card-title">{t('PGN inn/út', 'PGN import/export')} ({color === 'w' ? t('Hvítt', 'White') : t('Svart', 'Black')})</h3>
             <button className="btn btn-sm" onClick={handleExportPgn}>
-              <Download size={14} /> Sækja PGN úr repertoire
+              <Download size={14} /> {t('Sækja PGN úr æfingatrénu', 'Download repertoire PGN')}
             </button>
           </div>
           <textarea
             className="input mono"
             rows={6}
             style={{ width: '100%', fontSize: '0.82rem', marginBottom: 10 }}
-            placeholder="Límdu PGN hér (t.d. úr Lichess Study) til að flytja inn í æfingatréð..."
+            placeholder={t('Límdu PGN hér (t.d. úr Lichess Study)...', 'Paste PGN here (e.g. from a Lichess Study)...')}
             value={pgnText}
             onChange={(e) => setPgnText(e.target.value)}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button className="btn btn-sm" onClick={() => setShowPgn(false)}>
-              Loka
+              {t('Loka', 'Close')}
             </button>
             <button className="btn btn-primary btn-sm" onClick={handleImportPgn} disabled={!pgnText.trim()}>
-              <Upload size={14} /> Flytja inn PGN
+              <Upload size={14} /> {t('Flytja inn PGN', 'Import PGN')}
             </button>
           </div>
         </div>
@@ -492,22 +615,22 @@ export function ExplorerView({
 
           <div className="board-controls">
             <div style={{ display: 'flex', gap: 6 }}>
-              <button className="btn btn-sm" onClick={() => setPly(0)} disabled={ply === 0} title="Byrjun">
+              <button className="btn btn-sm" onClick={() => setPly(0)} disabled={ply === 0} title={t('Upphafsstaða', 'Starting position')}>
                 <RotateCcw size={14} />
               </button>
               <button className="btn btn-sm" onClick={() => setPly((p) => Math.max(0, p - 1))} disabled={ply === 0}>
-                <ChevronLeft size={16} /> Til baka
+                <ChevronLeft size={16} /> {t('Til baka', 'Back')}
               </button>
               <button
                 className="btn btn-sm"
                 onClick={() => setPly((p) => Math.min(moves.length, p + 1))}
                 disabled={ply >= moves.length}
               >
-                Áfram <ChevronRight size={16} />
+                {t('Áfram', 'Forward')} <ChevronRight size={16} />
               </button>
             </div>
             <button className="btn btn-sm" onClick={() => setFlipped((f) => !f)}>
-              <FlipVertical size={14} /> Snúa borði
+              <FlipVertical size={14} /> {t('Snúa borði', 'Flip board')}
             </button>
           </div>
 
@@ -516,7 +639,7 @@ export function ExplorerView({
               className={`crumb-btn ${ply === 0 ? 'active' : ''}`}
               onClick={() => setPly(0)}
             >
-              Start
+               {t('Byrjun', 'Start')}
             </button>
             {moves.map((san, idx) => (
               <button
@@ -538,10 +661,10 @@ export function ExplorerView({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  {isMyTurn ? 'Þú átt leik í þessari stöðu' : 'Andstæðingur á leik í þessari stöðu'}
+                  {isMyTurn ? t('Þú átt leik í þessari stöðu', 'Your move') : t('Andstæðingur á leik í þessari stöðu', 'Opponent to move')}
                 </div>
                 {savedEntry ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
                     <span className="tag tag-green mono" style={{ fontSize: '0.92rem' }}>
                       <Check size={14} /> {savedEntry.moveSan}
                     </span>
@@ -550,14 +673,14 @@ export function ExplorerView({
                 ) : (
                   <div style={{ marginTop: 4, fontWeight: 600 }}>
                     {isMyTurn
-                      ? 'Ekki í repertoire enn — veldu leik að neðan'
-                      : 'Veldu leik andstæðings til að sjá svarið þitt'}
+                      ? t('Ekki í æfingatré enn — veldu leik að neðan', 'Not in your repertoire yet — choose a move below')
+                      : t('Veldu leik andstæðings til að sjá svarið þitt', 'Choose an opponent move to see your reply')}
                   </div>
                 )}
               </div>
               {savedEntry && (
                 <button className="btn btn-danger btn-sm" onClick={removeFromRepertoire}>
-                  <Trash2 size={14} /> Eyða
+                  <Trash2 size={14} /> {t('Eyða', 'Delete')}
                 </button>
               )}
             </div>
@@ -568,29 +691,28 @@ export function ExplorerView({
             <div className="card-header">
               <h3 className="card-title">
                 <Cpu size={16} style={{ color: 'var(--blue)' }} />
-                Vél (Stockfish) &amp; Hagnýtar tillögur
+                {t('Stockfish og hagnýtar tillögur', 'Stockfish and practical suggestions')}
               </h3>
               <span className="muted">
                 {loadingAnalysis
-                  ? 'Greini...'
+                  ? t('Greini...', 'Analysing...')
                   : analysis?.cloudEvalAvailable
-                    ? `Cloud Eval dýpt ${analysis.depth ?? '?'}`
-                    : 'Ekki í Cloud Eval'}
+                    ? `${t('Cloud Eval dýpt', 'Cloud Eval depth')} ${analysis.depth ?? '?'}`
+                    : t('Ekki í Cloud Eval', 'Not in Cloud Eval')}
               </span>
             </div>
 
             {!loadingAnalysis && (!analysis || analysis.candidates.length === 0) ? (
               <p className="muted" style={{ margin: 0 }}>
-                Þessi staða er ekki í Lichess Cloud Eval (oftast þegar komið er út fyrir algengustu byrjanir).
-                Þú getur samt bætt leik úr skákunum þínum hér að neðan.
+                {t('Þessi staða er ekki í Lichess Cloud Eval. Þú getur samt bætt við leik úr skákunum þínum eða Lichess hér að neðan.', 'This position isn’t in Lichess Cloud Eval. You can still add a move from your games or Lichess below.')}
               </p>
             ) : (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Leikur</th>
-                    <th>Mat</th>
-                    <th>Merking / Framhald</th>
+                    <th>{t('Leikur', 'Move')}</th>
+                    <th>{t('Mat', 'Eval')}</th>
+                    <th>{t('Merking / Framhald', 'Tags / Continuation')}</th>
                     {isMyTurn && <th />}
                   </tr>
                 </thead>
@@ -609,13 +731,13 @@ export function ExplorerView({
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 3 }}>
                             {cand.isHumanPick && (
                               <span className="tag tag-blue">
-                                <User size={11} /> Hagnýtur
+                                <User size={11} /> {t('Hagnýtur', 'Practical')}
                               </span>
                             )}
-                            {cand.isBest && <span className="tag tag-green">🏆 Best</span>}
+                            {cand.isBest && <span className="tag tag-green">🏆 {t('Besti', 'Best')}</span>}
                             {cand.myGames && (
                               <span className="tag tag-muted">
-                                Þú: {cand.myGames}x ({cand.myScorePct}%)
+                                {t('Þú:', 'You:')} {cand.myGames}x ({cand.myScorePct}%)
                               </span>
                             )}
                           </div>
@@ -637,14 +759,14 @@ export function ExplorerView({
                                   cand.san,
                                   cand.isHumanPick ? 'human' : 'engine',
                                   cand.isHumanPick
-                                    ? `Hagnýtur (${cand.evalText}): ${cand.humanReason ?? ''}`
+                                    ? `${t('Hagnýtur', 'Practical')} (${cand.evalText}): ${cand.humanReason ?? ''}`
                                     : `Stockfish (${cand.evalText})`,
                                   cand.cp,
                                 )
                               }
                             >
                               {isSaved ? <Check size={13} /> : <Plus size={13} />}
-                              {isSaved ? 'Í tré' : 'Æfa'}
+                              {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
                             </button>
                           </td>
                         )}
@@ -660,26 +782,26 @@ export function ExplorerView({
           <div className="card">
             <div className="card-header">
               <h3 className="card-title">
-                ♟️ Þínar skákir ({stats?.total ?? 0})
+                ♟️ {t('Þínar skákir', 'Your games')} ({stats?.total ?? 0})
               </h3>
               {stats && (
                 <span className="muted">
-                  Árangur hér: <strong>{stats.scorePct}%</strong> ({stats.W}S / {stats.D}J / {stats.L}T)
+                  {t('Árangur hér:', 'Score here:')} <strong>{stats.scorePct}%</strong> {t(`(${stats.W}S / ${stats.D}J / ${stats.L}T)`, `(${stats.W}W / ${stats.D}D / ${stats.L}L)`)}
                 </span>
               )}
             </div>
 
             {!stats || stats.moves.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>
-                Þú hefur ekki lent í þessari stöðu í vistuðum Chess.com skákum.
+                {t('Þú hefur ekki lent í þessari stöðu í vistuðum skákum.', 'You haven’t reached this position in your saved games.')}
               </p>
             ) : (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Leikur</th>
-                    <th>Tíðni</th>
-                    <th>Árangur</th>
+                    <th>{t('Leikur', 'Move')}</th>
+                    <th>{t('Tíðni', 'Frequency')}</th>
+                    <th>{t('Árangur', 'Score')}</th>
                     {isMyTurn && <th />}
                   </tr>
                 </thead>
@@ -691,8 +813,8 @@ export function ExplorerView({
                       <tr key={mv.san} className="clickable" onClick={() => playSan(mv.san)}>
                         <td className="mono" style={{ fontWeight: 700 }}>{mv.san}</td>
                         <td>
-                          <strong>{mv.games}</strong>{' '}
-                          <span className="muted">({share}%)</span>
+                          <strong>{share}%</strong>{' '}
+                          <span className="muted">({mv.games})</span>
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -722,12 +844,12 @@ export function ExplorerView({
                                 saveMoveToRepertoire(
                                   mv.san,
                                   'played',
-                                  `Úr skákunum þínum (${mv.games}x · ${mv.scorePct}%)`,
+                                  `${t('Úr skákunum þínum', 'From your games')} (${mv.games}x · ${mv.scorePct}%)`,
                                 )
                               }
                             >
                               {isSaved ? <Check size={13} /> : <Plus size={13} />}
-                              {isSaved ? 'Í tré' : 'Æfa'}
+                              {isSaved ? t('Í tré', 'Saved') : t('Æfa', 'Practise')}
                             </button>
                           </td>
                         )}
@@ -739,51 +861,66 @@ export function ExplorerView({
             )}
           </div>
 
-          {/* Optional Lichess 1200-1600 community stats */}
+          {/* Lichess community stats with % share */}
           <div className="card" style={{ padding: 14 }}>
             <div className="card-header" style={{ marginBottom: analysis?.lichessMoves.length ? 10 : 0 }}>
               <h3 className="card-title" style={{ fontSize: '0.92rem' }}>
-                📊 Lichess samfélags-tölfræði (þitt level)
+                📊 {t('Algengustu leikir í Lichess samfélaginu', 'Most common moves on Lichess')}
               </h3>
               {analysis?.lichessStatus === 'no-token' && (
-                <button className="btn btn-sm" onClick={onGoSettings}>
-                  Virkja í stillingum
+                <button className="btn btn-sm btn-blue" onClick={onGoSettings}>
+                  {t('Virkja í stillingum', 'Enable in Settings')}
                 </button>
               )}
             </div>
             {analysis?.lichessStatus === 'no-token' ? (
               <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
-                Valfrjálst: ef þú setur inn ókeypis Lichess API lykil í Stillingum sérðu líka hvaða leikir eru
-                algengastir hjá milljónum spilara á rating-bilinu 1200–1600 (eins og Lotus Chess).
+                {t('Settu inn ókeypis Lichess lykil í Stillingum til að sjá algengustu andsvörin á þínu rating-bili.', 'Add a free Lichess token in Settings to see common replies at your rating.')}
               </p>
             ) : analysis?.lichessMoves.length ? (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Leikur</th>
-                    <th>Skákir</th>
-                    <th>Hvítt / Jafnt / Svart</th>
+                    <th>{t('Leikur', 'Move')}</th>
+                    <th>{t('Tíðni (%)', 'Frequency (%)')}</th>
+                    <th>{t('Hvítt / Jafnt / Svart', 'White / Draw / Black')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {analysis.lichessMoves.slice(0, 6).map((lm) => (
-                    <tr key={lm.san} className="clickable" onClick={() => playSan(lm.san)}>
-                      <td className="mono" style={{ fontWeight: 700 }}>{lm.san}</td>
-                      <td>{lm.games.toLocaleString('is-IS')}</td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {analysis.lichessMoves.slice(0, 8).map((lm) => {
+                    const pct =
+                      totalLichessGames > 0
+                        ? Math.max(1, Math.round((lm.games / totalLichessGames) * 100))
+                        : 0;
+                    return (
+                      <tr key={lm.san} className="clickable" onClick={() => playSan(lm.san)}>
+                        <td className="mono" style={{ fontWeight: 700 }}>{lm.san}</td>
+                        <td>
+                          <strong>{pct}%</strong>{' '}
                           <span className="muted" style={{ fontSize: '0.78rem' }}>
-                            {lm.whitePct}% / {lm.drawPct}% / {lm.blackPct}%
+                            ({lm.games.toLocaleString(language)})
                           </span>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div className="wdl-bar" style={{ width: 72 }}>
+                              <div className="wdl-w" style={{ width: `${lm.whitePct}%` }} />
+                              <div className="wdl-d" style={{ width: `${lm.drawPct}%` }} />
+                              <div className="wdl-l" style={{ width: `${lm.blackPct}%` }} />
+                            </div>
+                            <span className="muted" style={{ fontSize: '0.76rem' }}>
+                              {lm.whitePct}% / {lm.drawPct}% / {lm.blackPct}%
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (
               <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
-                Engar Lichess tölur fyrir þessa stöðu.
+                {t('Engar Lichess tölur fyrir þessa stöðu.', 'No Lichess statistics for this position.')}
               </p>
             )}
           </div>

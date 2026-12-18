@@ -11,7 +11,7 @@ import type {
   SideColor,
   StoredGame,
 } from '../../shared/types';
-import { progressKey } from './sm2';
+import { isCardMastered, progressKey } from './sm2';
 
 export function toPosKey(fen: string): string {
   return fen.split(' ').slice(0, 4).join(' ');
@@ -301,6 +301,7 @@ export function buildDashboardData(
   index: GameTreeIndex,
   repertoire: RepertoireStore,
   progress: ProgressStore,
+  masteryTarget = 5,
 ): DashboardData {
   const now = Date.now();
 
@@ -313,7 +314,7 @@ export function buildDashboardData(
       if (!p || p.dueAt <= now) {
         due += 1;
       }
-      if (p && p.reps >= 3 && p.intervalDays >= 5) {
+      if (isCardMastered(p, masteryTarget)) {
         mastered += 1;
       }
     }

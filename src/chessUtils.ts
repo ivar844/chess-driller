@@ -93,27 +93,28 @@ export function getOpeningVariation(rawName: string): string {
   return stripped || 'Aðallína';
 }
 
-export function formatRelativeDue(dueAt: number | undefined): string {
-  if (!dueAt) return 'Ný staða';
-  const diffMs = dueAt - Date.now();
-  if (diffMs <= 0) return 'Tilbúið núna';
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 60) return `eftir ${mins} mín`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `eftir ${hours} klst`;
-  const days = Math.round(hours / 24);
-  return `eftir ${days} ${days === 1 ? 'dag' : 'daga'}`;
+export function formatRelativeDue(dueAt: number | undefined, language: 'is' | 'en' = 'is', now = Date.now()): string {
+  if (!dueAt) return language === 'en' ? 'New position' : 'Ný staða';
+  const diffMs = dueAt - now;
+  if (diffMs <= 0) return language === 'en' ? 'Ready now' : 'Tilbúið núna';
+  if (diffMs < 60_000) return language === 'en' ? 'in less than a minute' : 'eftir innan við mínútu';
+  const minutes = Math.ceil(diffMs / 60_000);
+  const formatter = new Intl.RelativeTimeFormat(language, { style: 'short' });
+  if (minutes < 60) return formatter.format(minutes, 'minute');
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return formatter.format(hours, 'hour');
+  return formatter.format(Math.ceil(hours / 24), 'day');
 }
 
-export function formatTimeAgo(ts: number | null): string {
-  if (!ts) return 'Aldrei samstillt';
+export function formatTimeAgo(ts: number | null, language: 'is' | 'en' = 'is'): string {
+  if (!ts) return language === 'en' ? 'Never synced' : 'Aldrei samstillt';
   const mins = Math.round((Date.now() - ts) / 60000);
-  if (mins < 1) return 'Rétt í þessu';
-  if (mins < 60) return `fyrir ${mins} mín`;
+  if (mins < 1) return language === 'en' ? 'Just now' : 'Rétt í þessu';
+  const formatter = new Intl.RelativeTimeFormat(language, { style: 'short' });
+  if (mins < 60) return formatter.format(-mins, 'minute');
   const hours = Math.round(mins / 60);
-  if (hours < 24) return `fyrir ${hours} klst`;
-  const days = Math.round(hours / 24);
-  return `fyrir ${days} ${days === 1 ? 'degi' : 'dögum'}`;
+  if (hours < 24) return formatter.format(-hours, 'hour');
+  return formatter.format(-Math.round(hours / 24), 'day');
 }
 
 let audioCtx: AudioContext | null = null;

@@ -15,6 +15,7 @@ export interface BoardProps {
   shapes?: DrawShape[];
   onMove?: (from: Key, to: Key) => void;
   size?: number;
+  animationDuration?: number;
 }
 
 export function Board({
@@ -27,6 +28,7 @@ export function Board({
   shapes,
   onMove,
   size = 520,
+  animationDuration = 110,
 }: BoardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<Api | null>(null);
@@ -41,7 +43,7 @@ export function Board({
       turnColor,
       lastMove,
       coordinates: true,
-      animation: { enabled: true, duration: 180 },
+      animation: { enabled: animationDuration > 0, duration: animationDuration },
       movable: {
         free: false,
         color: movableColor,
@@ -73,6 +75,7 @@ export function Board({
       orientation,
       turnColor,
       lastMove,
+      animation: { enabled: animationDuration > 0, duration: animationDuration },
       movable: {
         free: false,
         color: movableColor,
@@ -83,7 +86,7 @@ export function Board({
         autoShapes: shapes ?? [],
       },
     });
-  }, [fen, orientation, turnColor, dests, movableColor, lastMove, shapes]);
+  }, [fen, orientation, turnColor, dests, movableColor, lastMove, shapes, animationDuration]);
 
   return (
     <div

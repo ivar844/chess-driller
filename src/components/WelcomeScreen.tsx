@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Lock, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import type { TimeClass } from '../../shared/types';
 import type { BackupPayload } from '../engine/storage';
+import { useText } from '../i18n';
 
 type PlatformChoice = 'chesscom' | 'lichess' | 'both';
 
@@ -37,6 +38,7 @@ export function WelcomeScreen({
   onOpenGuide,
   statusText,
 }: WelcomeScreenProps) {
+  const t = useText();
   const [platform, setPlatform] = useState<PlatformChoice>('chesscom');
   const [username, setUsername] = useState('');
   const [lichessUsername, setLichessUsername] = useState('');
@@ -59,15 +61,15 @@ export function WelcomeScreen({
     const li = platform === 'chesscom' ? '' : lichessUsername.trim();
 
     if (platform === 'chesscom' && !cc) {
-      setError('Sláðu inn Chess.com notandanafn');
+      setError(t('Sláðu inn Chess.com notandanafn', 'Enter a Chess.com username'));
       return;
     }
     if (platform === 'lichess' && !li) {
-      setError('Sláðu inn Lichess notandanafn');
+      setError(t('Sláðu inn Lichess notandanafn', 'Enter a Lichess username'));
       return;
     }
     if (platform === 'both' && !cc && !li) {
-      setError('Sláðu inn að minnsta kosti eitt notandanafn');
+      setError(t('Sláðu inn að minnsta kosti eitt notandanafn', 'Enter at least one username'));
       return;
     }
 
@@ -75,7 +77,7 @@ export function WelcomeScreen({
       (tc) => platform !== 'chesscom' || tc !== 'classical',
     );
     if (activeClasses.length === 0) {
-      setError('Veldu að minnsta kosti einn tímaflokk');
+      setError(t('Veldu að minnsta kosti einn tímaflokk', 'Select at least one time control'));
       return;
     }
 
@@ -90,7 +92,7 @@ export function WelcomeScreen({
         autoBuild,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Villa kom upp við að sækja skákir');
+      setError(err instanceof Error ? err.message : t('Villa kom upp við að sækja skákir', 'Could not fetch games'));
     } finally {
       setBusy(false);
     }
@@ -105,7 +107,7 @@ export function WelcomeScreen({
       const parsed = JSON.parse(text) as BackupPayload;
       await onImportBackup(parsed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gat ekki lesið afritsskrá');
+      setError(err instanceof Error ? err.message : t('Gat ekki lesið afritsskrá', 'Could not read the backup file'));
     } finally {
       e.target.value = '';
     }
@@ -123,19 +125,18 @@ export function WelcomeScreen({
             ♞
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.45rem' }}>Skákbyrjanir — Opening Driller</h1>
-            <div className="muted">Æfðu þig gegn þeim leikjum sem þú mætir raunverulega í skák</div>
+            <h1 style={{ margin: 0, fontSize: '1.45rem' }}>{t('Skákbyrjanir', 'Opening Driller')}</h1>
+            <div className="muted">{t('Æfðu þig gegn þeim leikjum sem þú mætir raunverulega í skák', 'Practise against the moves you actually face')}</div>
           </div>
         </div>
 
         <p className="muted" style={{ marginTop: 14, marginBottom: 18 }}>
-          Veldu skáksíðu og sláðu inn opinbera notandanafnið þitt (þarf ekkert lykilorð).
-          Öll gögn og æfingaframvinda vistast eingöngu í þínum eigin vafra.
+          {t('Veldu skáksíðu og sláðu inn opinbert notandanafn. Gögn og æfingaframvinda vistast í vafranum þínum.', 'Choose a chess site and enter your public username. Your data and progress are stored in this browser.')}
         </p>
 
         <form onSubmit={handleStart}>
           <div className="form-field">
-            <label>Skáksíða</label>
+            <label>{t('Skáksíða', 'Chess site')}</label>
             <div className="pill-group" style={{ width: 'fit-content' }}>
               <button
                 type="button"
@@ -159,14 +160,14 @@ export function WelcomeScreen({
                 onClick={() => setPlatform('both')}
                 disabled={busy}
               >
-                Bæði
+                {t('Bæði', 'Both')}
               </button>
             </div>
           </div>
 
           {platform !== 'lichess' && (
             <div className="form-field">
-              <label>Chess.com notandanafn</label>
+              <label>{t('Chess.com notandanafn', 'Chess.com username')}</label>
               <input
                 className="input"
                 value={username}
@@ -179,7 +180,7 @@ export function WelcomeScreen({
 
           {platform !== 'chesscom' && (
             <div className="form-field">
-              <label>Lichess notandanafn</label>
+              <label>{t('Lichess notandanafn', 'Lichess username')}</label>
               <input
                 className="input"
                 value={lichessUsername}
@@ -191,7 +192,7 @@ export function WelcomeScreen({
           )}
 
           <div className="form-field">
-            <label>Tímaflokkar</label>
+            <label>{t('Tímaflokkar', 'Time controls')}</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {visibleTimeClasses.map((tc) => (
                 <label
@@ -213,7 +214,7 @@ export function WelcomeScreen({
                   <span>
                     <strong>{tc.label}</strong>{' '}
                     <span className="muted" style={{ fontSize: '0.82rem' }}>
-                      ({tc.hint})
+                      ({tc.id === 'daily' ? t(tc.hint, '1–14 days') : tc.hint})
                     </span>
                   </span>
                 </label>
@@ -222,21 +223,16 @@ export function WelcomeScreen({
           </div>
 
           <div className="form-field">
-            <label>Hversu langt aftur á að sækja skákir</label>
+            <label>{t('Hversu langt aftur á að sækja skákir', 'How far back to fetch games')}</label>
             <select
               className="input"
               value={monthsToFetch}
               onChange={(e) => setMonthsToFetch(Number(e.target.value))}
               disabled={busy}
             >
-              <option value={1}>Síðasti mánuður</option>
-              <option value={3}>Síðustu 3 mánuðir</option>
-              <option value={6}>Síðustu 6 mánuðir</option>
-              <option value={12}>Síðustu 12 mánuðir</option>
-              <option value={18}>Síðustu 18 mánuðir</option>
-              <option value={24}>Síðustu 24 mánuðir</option>
-              <option value={36}>Síðustu 36 mánuðir</option>
-              <option value={0}>Allar tiltækar skákir</option>
+              <option value={1}>{t('Síðasti mánuður', 'Last month')}</option>
+              {[3, 6, 12, 18, 24, 36].map((months) => <option key={months} value={months}>{t(`Síðustu ${months} mánuðir`, `Last ${months} months`)}</option>)}
+              <option value={0}>{t('Allar tiltækar skákir', 'All available games')}</option>
             </select>
           </div>
 
@@ -248,7 +244,7 @@ export function WelcomeScreen({
                 onChange={(e) => setAutoBuild(e.target.checked)}
                 disabled={busy}
               />
-              Smíða sjálfkrafa byrjunarrepertoire (Hagnýtur / Human + Stockfish Cloud Eval)
+              {t('Smíða sjálfkrafa æfingatré (Hagnýtur + Stockfish Cloud Eval)', 'Automatically build an opening repertoire (Practical + Stockfish Cloud Eval)')}
             </label>
           </div>
 
@@ -274,7 +270,7 @@ export function WelcomeScreen({
             disabled={busy}
           >
             <Sparkles size={17} className={busy ? 'spinner' : undefined} />
-            {busy ? 'Sæki skákir og greini...' : 'Sækja skákir og byrja'}
+            {busy ? t('Sæki skákir og greini...', 'Fetching and analysing games...') : t('Sækja skákir og byrja', 'Fetch games and start')}
           </button>
         </form>
 
@@ -291,7 +287,7 @@ export function WelcomeScreen({
           }}
         >
           <span className="muted" style={{ fontSize: '0.82rem' }}>
-            Ertu með afrit frá annarri tölvu?
+            {t('Ertu með afrit frá annarri tölvu?', 'Have a backup from another device?')}
           </span>
           <input
             ref={fileRef}
@@ -306,7 +302,7 @@ export function WelcomeScreen({
             disabled={busy}
             onClick={() => fileRef.current?.click()}
           >
-            <Upload size={14} /> Hlaða inn afriti (JSON)
+            <Upload size={14} /> {t('Hlaða inn afriti (JSON)', 'Import backup (JSON)')}
           </button>
         </div>
       </div>
@@ -315,14 +311,13 @@ export function WelcomeScreen({
       <div className="card" style={{ padding: 26, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div>
           <span className="tag tag-green" style={{ marginBottom: 8 }}>
-            <BookOpen size={12} /> Hvernig virkar síðan?
+            <BookOpen size={12} /> {t('Hvernig virkar síðan?', 'How does it work?')}
           </span>
           <h2 style={{ margin: '6px 0 6px', fontSize: '1.22rem' }}>
-            Byggt á þínum eigin skákum — ekki bara þurrum bókum
+            {t('Byggt á þínum eigin skákum', 'Built around your own games')}
           </h2>
           <p className="muted" style={{ margin: 0 }}>
-            Í stað þess að æfa langar meistaralínur sem þú mætir aldrei, finnur forritið hvað
-            andstæðingar leika raunverulega gegn þér og kennir þér bestu svörin.
+            {t('Forritið finnur hvað andstæðingar leika gegn þér og hjálpar þér að æfa svörin.', 'The app finds what opponents play against you and helps you practise your replies.')}
           </p>
         </div>
 
@@ -330,10 +325,9 @@ export function WelcomeScreen({
           <div className="step-item">
             <div className="step-num">1</div>
             <div>
-              <strong>Sækir skákirnar þínar sjálfkrafa</strong>
+              <strong>{t('Sækir skákirnar þínar sjálfkrafa', 'Fetches your games automatically')}</strong>
               <div className="muted">
-                Tengist opinbera API-inu hjá Chess.com og/eða Lichess og býr til yfirlit yfir
-                algengustu byrjanirnar þínar.
+                {t('Sækir opinberar skákir frá Chess.com eða Lichess og sýnir algengustu byrjanirnar þínar.', 'Uses your public Chess.com or Lichess games to show your most common openings.')}
               </div>
             </div>
           </div>
@@ -341,10 +335,9 @@ export function WelcomeScreen({
           <div className="step-item">
             <div className="step-num">2</div>
             <div>
-              <strong>Finnur stærstu „lekana“</strong>
+              <strong>{t('Finnur stærstu „lekana“', 'Finds your biggest weaknesses')}</strong>
               <div className="muted">
-                Bendir á stöður sem koma oft upp í skákunum þínum en þar sem árangurinn þinn er
-                undir 47%.
+                {t('Bendir á algengar stöður þar sem árangurinn þinn er undir 47%.', 'Highlights common positions where you score below 47%.')}
               </div>
             </div>
           </div>
@@ -352,10 +345,9 @@ export function WelcomeScreen({
           <div className="step-item">
             <div className="step-num">3</div>
             <div>
-              <strong>Smíðar hagnýtt repertoire (Human + Stockfish)</strong>
+              <strong>{t('Smíðar hagnýtt æfingatré (Hagnýtur + Stockfish)', 'Builds a practical repertoire (Practical + Stockfish)')}</strong>
               <div className="muted">
-                Velur sjálfgefið góða og eðlilega leiki (innan ~0.4 frá besta vélleik) sem auðvelt
-                er að muna — og sýnir líka topp 5 Stockfish tillögur.
+                {t('Velur sterka leiki sem auðvelt er að muna og sýnir líka helstu tillögur Stockfish.', 'Picks strong, natural moves that are easy to remember and shows top Stockfish suggestions.')}
               </div>
             </div>
           </div>
@@ -363,10 +355,9 @@ export function WelcomeScreen({
           <div className="step-item">
             <div className="step-num">4</div>
             <div>
-              <strong>Æfir á borðinu með SM-2 endurtekningu</strong>
+              <strong>{t('Æfir á borðinu með dreifðri endurtekningu', 'Practises on the board with spaced repetition')}</strong>
               <div className="muted">
-                Sama snjalla upprifjunarkerfi og Anki/ChessBook: stöður sem þú kannt vel koma
-                sjaldnar, en erfiðar stöður birtast oftar þar til þú kannt þær utan að.
+                {t('Stöður sem þú kannt vel koma sjaldnar. Stöður sem þú klikkar á koma fyrr til baka.', 'Well-known positions come up less often. Positions you miss come back sooner.')}
               </div>
             </div>
           </div>
@@ -386,9 +377,7 @@ export function WelcomeScreen({
         >
           <Lock size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
           <span className="muted">
-            <strong style={{ color: 'var(--text)' }}>100% í þínum vafra:</strong> Enginn bakendi,
-            ekkert lykilorð og engin innskráning. Hægt er að taka JSON afrit til að færa á milli
-            tölvu og síma.
+            {t('Gögn og framvinda vistast í vafranum. Ekkert lykilorð þarf og þú getur flutt afrit á milli tækja.', 'Your data and progress are stored in your browser. No password is required, and you can transfer backups between devices.')}
           </span>
         </div>
 
@@ -399,7 +388,7 @@ export function WelcomeScreen({
             style={{ width: '100%' }}
             onClick={onOpenGuide}
           >
-            <BookOpen size={15} /> Lesa ítarlegar leiðbeiningar <ArrowRight size={15} />
+            <BookOpen size={15} /> {t('Lesa ítarlegar leiðbeiningar', 'Read the full guide')} <ArrowRight size={15} />
           </button>
         </div>
       </div>

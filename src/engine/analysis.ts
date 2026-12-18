@@ -18,9 +18,37 @@ import {
   type CachedLichessExplorer,
 } from './storage';
 import { getPositionStats, toPosKey, type GameTreeIndex } from './tree';
+import { getTranslator } from '../i18n';
 
 let evalCacheMem: Record<string, CachedCloudEval> | null = null;
 let explorerCacheMem: Record<string, CachedLichessExplorer> | null = null;
+let explorerProxyAvailableMem: boolean | null = null;
+
+export async function checkExplorerProxy(): Promise<boolean> {
+  if (explorerProxyAvailableMem !== null) {
+    return explorerProxyAvailableMem;
+  }
+  try {
+    const res = await fetch('/api/explorer?ping=1', {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      explorerProxyAvailableMem = false;
+      return false;
+    }
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      explorerProxyAvailableMem = false;
+      return false;
+    }
+    const data = (await res.json()) as { configured?: boolean };
+    explorerProxyAvailableMem = Boolean(data.configured);
+    return explorerProxyAvailableMem;
+  } catch {
+    explorerProxyAvailableMem = false;
+    return false;
+  }
+}
 
 async function getEvalCache(): Promise<Record<string, CachedCloudEval>> {
   if (!evalCacheMem) {
@@ -131,15 +159,49 @@ export async function fetchCloudEval(fen: string): Promise<CachedCloudEval> {
   }
 }
 
+export async function testLichessToken(
+  token: string,
+  t: ReturnType<typeof getTranslator>,
+): Promise<{ ok: boolean; message: string }> {
+  const trimmed = token.trim();
+  if (!trimmed) {
+    return { ok: false, message: t('Enginn lykill sleginn inn.', 'No token entered.') };
+  }
+  const testFen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const url =
+    `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid&ratings=1200,1400,1600` +
+    `&fen=${encodeURIComponent(testFen)}`;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${trimmed}`,
+        Accept: 'application/json',
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, message: t('Lykli hafnað. Athugaðu hvort hann hafi verið afritaður rétt.', 'Token rejected. Check that you copied it correctly.') };
+    }
+    if (!res.ok) {
+      return { ok: false, message: t(`Lichess svaraði með villu (${res.status}).`, `Lichess returned an error (${res.status}).`) };
+    }
+    const data = (await res.json()) as { moves?: Array<{ san: string }> };
+    if (data.moves && data.moves.length > 0) {
+      return {
+        ok: true,
+        message: t(`Lichess Explorer skilaði ${data.moves.length} svörum gegn 1.e4.`, `Lichess Explorer returned ${data.moves.length} replies to 1.e4.`),
+      };
+    }
+    return { ok: true, message: t('Tenging við Lichess Explorer tókst!', 'Connected to Lichess Explorer!') };
+  } catch {
+    return { ok: false, message: t('Netvilla við tengingu við Lichess Explorer.', 'Network error connecting to Lichess Explorer.') };
+  }
+}
+
 export async function fetchLichessExplorer(
   fen: string,
   settings: Settings,
 ): Promise<{ status: 'ok' | 'no-token' | 'error'; moves: CachedLichessExplorer['moves'] }> {
   const token = settings.lichessToken.trim();
-  if (!token) {
-    return { status: 'no-token', moves: [] };
-  }
-
   const ratingsStr = (
     settings.lichessRatings.length > 0 ? settings.lichessRatings : [1200, 1400, 1600]
   ).join(',');
@@ -150,17 +212,50 @@ export async function fetchLichessExplorer(
     return { status: 'ok', moves: cached.moves };
   }
 
-  const url =
-    `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid&ratings=${ratingsStr}` +
+  // Prefer user's own personal Lichess token if provided
+  if (token) {
+    const url =
+      `https://explorer.lichess.ovh/lichess?variant=standard&speeds=blitz,rapid&ratings=${ratingsStr}` +
+      `&fen=${encodeURIComponent(fen)}`;
+
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        return { status: 'error', moves: [] };
+      }
+      const data = (await res.json()) as {
+        moves?: Array<{ uci: string; san: string; white: number; draws: number; black: number }>;
+      };
+      const moves = data.moves ?? [];
+      cache[cacheKey] = { fetchedAt: Date.now(), moves };
+      void saveExplorerCache(cache);
+      return { status: 'ok', moves };
+    } catch {
+      return { status: 'error', moves: [] };
+    }
+  }
+
+  // Otherwise use the shared Vercel Edge-cached proxy (/api/explorer) if active
+  const proxyActive = await checkExplorerProxy();
+  if (!proxyActive) {
+    return { status: 'no-token', moves: [] };
+  }
+
+  const proxyUrl =
+    `/api/explorer?speeds=blitz,rapid&ratings=${encodeURIComponent(ratingsStr)}` +
     `&fen=${encodeURIComponent(fen)}`;
 
   try {
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-    });
+    const res = await fetch(proxyUrl, { headers: { Accept: 'application/json' } });
+    if (res.status === 503 || res.status === 404) {
+      explorerProxyAvailableMem = false;
+      return { status: 'no-token', moves: [] };
+    }
     if (!res.ok) {
       return { status: 'error', moves: [] };
     }
@@ -183,6 +278,7 @@ export async function analyzePosition(
   settings: Settings,
   plyHint = 6,
 ): Promise<PositionAnalysis> {
+  const t = getTranslator(settings.language);
   const posKey = toPosKey(fen);
   const turn = fen.split(' ')[1] as SideColor;
 
@@ -275,7 +371,8 @@ export async function analyzePosition(
         humanVal += (lichessMove.scoreForTurnPct - 50) * 1.4;
         if (share >= 0.25) {
           reasonParts.push(
-            `vinsæll á þínu leveli (${Math.round(share * 100)}%, ${lichessMove.scoreForTurnPct}% árangur)`,
+            t(`vinsæll á þínu leveli (${Math.round(share * 100)}%, ${lichessMove.scoreForTurnPct}% árangur)`,
+              `popular at your rating (${Math.round(share * 100)}%, ${lichessMove.scoreForTurnPct}% score)`),
           );
         }
       }
@@ -284,22 +381,22 @@ export async function analyzePosition(
         humanVal += Math.min(20, myMove.games * 1.5);
         humanVal += (myMove.scorePct - 50) * 0.8;
         if (myMove.scorePct >= 55) {
-          reasonParts.push(`þú skorar ${myMove.scorePct}% í ${myMove.games} skákum`);
+          reasonParts.push(t(`þú skorar ${myMove.scorePct}% í ${myMove.games} skákum`, `you score ${myMove.scorePct}% from ${myMove.games} games`));
         } else {
-          reasonParts.push(`þú þekkir þennan leik (${myMove.games} skákir)`);
+          reasonParts.push(t(`þú þekkir þennan leik (${myMove.games} skákir)`, `you know this move (${myMove.games} games)`));
         }
       }
 
       const natBonus = naturalOpeningBonus(cand.san, plyHint);
       humanVal += natBonus;
       if (natBonus >= 8 && reasonParts.length === 0) {
-        reasonParts.push('eðlilegur og þægilegur þróunarleikur');
+        reasonParts.push(t('eðlilegur og þægilegur þróunarleikur', 'a natural developing move'));
       }
     }
 
     if (reasonParts.length === 0) {
       reasonParts.push(
-        idx === 0 ? 'sterkasti leikur vélarinnar' : 'traustur valkostur innan 0.4 frá besta',
+        idx === 0 ? t('sterkasti leikur vélarinnar', 'strongest engine move') : t('traustur valkostur innan 0.4 frá besta', 'solid alternative within 0.4 of best'),
       );
     }
     reasons[idx] = reasonParts.join(' · ');
@@ -349,14 +446,23 @@ export async function autoBuildRepertoire(
   settings: Settings,
   onProgress?: (status: string) => void,
 ): Promise<AutoBuildResult> {
+  const t = getTranslator(settings.language);
   const repMap = req.color === 'w' ? repertoire.white : repertoire.black;
-  const maxEntries = 80;
+  const maxEntries = req.maxEntries ?? 100;
+  const hasCommunityAccess =
+    Boolean(settings.lichessToken.trim()) || (await checkExplorerProxy());
+  const requestedSource = req.opponentSource ?? (hasCommunityAccess ? 'mixed' : 'games');
+  const effectiveSource =
+    !hasCommunityAccess && requestedSource !== 'games' ? 'games' : requestedSource;
+  const minReachPct = req.minReachPct ?? 2;
 
   interface QueueNode {
     fen: string;
     line: string[];
     ply: number;
     weight: number;
+    reachPct: number;
+    oppMoveSharePct?: number;
   }
 
   const startChess = new Chess();
@@ -380,7 +486,8 @@ export async function autoBuildRepertoire(
       fen: rootFen,
       line: initialLine,
       ply: initialLine.length,
-      weight: rootStats?.total ?? 1,
+      weight: Math.max(1, rootStats?.total ?? 100),
+      reachPct: 100,
     },
   ];
   const visited = new Set<string>();
@@ -391,7 +498,11 @@ export async function autoBuildRepertoire(
   let processedEntries = 0;
 
   while (queue.length > 0 && processedEntries < maxEntries) {
-    queue.sort((a, b) => b.weight - a.weight);
+    queue.sort((a, b) => {
+      const scoreA = a.reachPct * 10 + Math.min(200, a.weight);
+      const scoreB = b.reachPct * 10 + Math.min(200, b.weight);
+      return scoreB - scoreA;
+    });
     const node = queue.shift()!;
     if (node.ply > req.maxPly) continue;
 
@@ -403,14 +514,81 @@ export async function autoBuildRepertoire(
     const posStats = getPositionStats(index, req.color, posKey);
 
     if (turn !== req.color) {
-      if (!posStats) continue;
-      const oppMoves = posStats.moves.filter(
-        (m) =>
-          m.games >= req.minGames ||
-          (node.ply <= 1 && m.games >= Math.max(2, Math.floor(req.minGames / 2))),
+      // Collect opponent replies from games, Lichess Explorer, or a blend of both
+      const candidateOppMoves = new Map<
+        string,
+        { san: string; sharePct: number; myGames: number; lichessGames: number }
+      >();
+
+      let lichessTotal = 0;
+      if (effectiveSource === 'lichess' || effectiveSource === 'mixed') {
+        const explorer = await fetchLichessExplorer(node.fen, settings);
+        if (explorer.status === 'ok' && explorer.moves.length > 0) {
+          lichessTotal = explorer.moves.reduce(
+            (sum, m) => sum + m.white + m.draws + m.black,
+            0,
+          );
+          if (lichessTotal >= 20) {
+            for (const lm of explorer.moves.slice(0, 8)) {
+              const g = lm.white + lm.draws + lm.black;
+              const pct = (g / lichessTotal) * 100;
+              candidateOppMoves.set(lm.san, {
+                san: lm.san,
+                sharePct: pct,
+                myGames: 0,
+                lichessGames: g,
+              });
+            }
+          }
+        }
+        await new Promise((r) => setTimeout(r, 45));
+      }
+
+      if ((effectiveSource === 'games' || effectiveSource === 'mixed') && posStats && posStats.total > 0) {
+        for (const mv of posStats.moves) {
+          const myPct = (mv.games / posStats.total) * 100;
+          const prev = candidateOppMoves.get(mv.san);
+          if (prev) {
+            // Blend community + personal frequency when we have enough personal games
+            const myWeight = posStats.total >= 8 ? 0.35 : 0.15;
+            prev.sharePct = prev.sharePct * (1 - myWeight) + myPct * myWeight;
+            prev.myGames = mv.games;
+          } else {
+            candidateOppMoves.set(mv.san, {
+              san: mv.san,
+              sharePct: effectiveSource === 'games' ? myPct : myPct * 0.4,
+              myGames: mv.games,
+              lichessGames: 0,
+            });
+          }
+        }
+      }
+
+      const oppCandidates = Array.from(candidateOppMoves.values()).sort(
+        (a, b) => b.sharePct - a.sharePct,
       );
 
-      for (const mv of oppMoves) {
+      for (const mv of oppCandidates) {
+        const roundedShare = Math.max(1, Math.round(mv.sharePct));
+        const childReachPct = Number(((node.reachPct * mv.sharePct) / 100).toFixed(1));
+
+        const passesGames =
+          effectiveSource !== 'lichess' &&
+          (mv.myGames >= req.minGames ||
+            (node.ply <= 1 && mv.myGames >= Math.max(2, Math.floor(req.minGames / 2))));
+        const passesProbability =
+          effectiveSource !== 'games' &&
+          mv.sharePct >= 5 &&
+          childReachPct >= minReachPct;
+        const passesGamesReach =
+          effectiveSource === 'games' &&
+          passesGames &&
+          (node.ply <= 4 || childReachPct >= Math.max(1, minReachPct * 0.5));
+
+        if (!passesProbability && !passesGamesReach && !(effectiveSource === 'mixed' && passesGames)) {
+          continue;
+        }
+
         const nextChess = new Chess(node.fen);
         try {
           const played = nextChess.move(mv.san);
@@ -419,7 +597,9 @@ export async function autoBuildRepertoire(
             fen: nextChess.fen(),
             line: [...node.line, played.san],
             ply: node.ply + 1,
-            weight: mv.games,
+            weight: Math.max(mv.myGames, Math.round(childReachPct * 2)),
+            reachPct: childReachPct,
+            oppMoveSharePct: roundedShare,
           });
         } catch {
           // ignore
@@ -437,13 +617,23 @@ export async function autoBuildRepertoire(
 
     if (existing && !req.overwriteExisting) {
       existing.weight = Math.max(existing.weight, node.weight);
+      if (node.oppMoveSharePct !== undefined) {
+        existing.oppMoveSharePct = node.oppMoveSharePct;
+      }
+      if (existing.reachPct === undefined || node.reachPct > existing.reachPct) {
+        existing.reachPct = node.reachPct;
+      }
       chosenSan = existing.moveSan;
       skipped += 1;
     } else {
       onProgress?.(
-        `Smíða ${req.color === 'w' ? 'hvítt' : 'svart'} repertoire (${processedEntries + 1} stöður)...`,
+        t(`Smíða ${req.color === 'w' ? 'hvítt' : 'svart'} æfingatré (${processedEntries + 1} stöður)...`,
+          `Building ${req.color === 'w' ? 'White' : 'Black'} repertoire (${processedEntries + 1} positions)...`),
       );
-      const openingName = posStats?.openingName ?? (node.ply === 0 ? 'Upphafsstaða' : 'Byrjun');
+      const openingName =
+        req.openingLabel ||
+        posStats?.openingName ||
+        (node.ply === 0 ? 'Upphafsstaða' : 'Byrjun');
 
       if (req.style === 'played') {
         const topPlayed = posStats?.moves[0];
@@ -453,8 +643,9 @@ export async function autoBuildRepertoire(
         }
         chosenSan = topPlayed.san;
         chosenUci = topPlayed.uci;
-        note = `Þinn algengasti leikur (${topPlayed.games} skákir · ${topPlayed.scorePct}% árangur)`;
+        note = t(`Þinn algengasti leikur (${topPlayed.games} skákir · ${topPlayed.scorePct}% árangur)`, `Your most played move (${topPlayed.games} games · ${topPlayed.scorePct}% score)`);
       } else if (
+        !req.startLine &&
         node.ply <= 1 &&
         posStats &&
         posStats.moves[0] &&
@@ -466,7 +657,7 @@ export async function autoBuildRepertoire(
         chosenSan = topPlayed.san;
         chosenUci = topPlayed.uci;
         evalCp = matchingCand?.cp;
-        note = `Þín aðalbyrjun (${topPlayed.games} skákir · ${topPlayed.scorePct}% árangur)`;
+        note = t(`Þín aðalbyrjun (${topPlayed.games} skákir · ${topPlayed.scorePct}% árangur)`, `Your main opening (${topPlayed.games} games · ${topPlayed.scorePct}% score)`);
       } else {
         const analysis = await analyzePosition(node.fen, req.color, index, settings, node.ply);
         const picked =
@@ -486,12 +677,21 @@ export async function autoBuildRepertoire(
 
           note =
             req.style === 'human'
-              ? `Hagnýtur (${picked.evalText}): ${picked.humanReason ?? 'traustur leikur'}`
-              : `Stockfish best (${picked.evalText}, dýpt ${analysis.depth ?? '?'})`;
+              ? `${t('Hagnýtur', 'Practical')} (${picked.evalText}): ${picked.humanReason ?? t('traustur leikur', 'solid move')}`
+              : `Stockfish (${picked.evalText}, ${t('dýpt', 'depth')} ${analysis.depth ?? '?'})`;
+        } else if (analysis.lichessMoves[0]) {
+          // Fallback to most popular strong community move when past Cloud Eval depth
+          const topComm = [...analysis.lichessMoves]
+            .slice(0, 3)
+            .sort((a, b) => b.scoreForTurnPct - a.scoreForTurnPct)[0];
+          chosenSan = topComm.san;
+          chosenUci = topComm.uci;
+          const games = topComm.games.toLocaleString(settings.language);
+          note = t(`Vinsæll leikur á þínu leveli (${topComm.scoreForTurnPct}% árangur í ${games} skákum)`, `Popular at your rating (${topComm.scoreForTurnPct}% score from ${games} games)`);
         } else if (posStats?.moves[0]) {
           chosenSan = posStats.moves[0].san;
           chosenUci = posStats.moves[0].uci;
-          note = `Úr skákunum þínum (${posStats.moves[0].games} skákir · ${posStats.moves[0].scorePct}%)`;
+          note = t(`Úr skákunum þínum (${posStats.moves[0].games} skákir · ${posStats.moves[0].scorePct}%)`, `From your games (${posStats.moves[0].games} games · ${posStats.moves[0].scorePct}%)`);
         } else {
           skipped += 1;
           continue;
@@ -513,6 +713,9 @@ export async function autoBuildRepertoire(
         source: req.style,
         evalCp,
         weight: node.weight,
+        oppMoveSharePct: node.oppMoveSharePct,
+        reachPct: node.reachPct,
+        statsSource: effectiveSource,
         addedAt: Date.now(),
       };
 
@@ -535,6 +738,7 @@ export async function autoBuildRepertoire(
             line: [...node.line, played.san],
             ply: node.ply + 1,
             weight: node.weight,
+            reachPct: node.reachPct,
           });
         }
       } catch {

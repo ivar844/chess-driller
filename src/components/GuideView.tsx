@@ -13,6 +13,7 @@ import {
   Swords,
   TrendingDown,
 } from 'lucide-react';
+import { useText } from '../i18n';
 
 interface GuideViewProps {
   isConfigured: boolean;
@@ -21,6 +22,8 @@ interface GuideViewProps {
 }
 
 export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideViewProps) {
+  const t = useText();
+  const open = t('Opna', 'Open');
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1060, margin: '0 auto' }}>
       {/* Hero */}
@@ -29,25 +32,22 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           <div style={{ maxWidth: 740 }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <span className="tag tag-green">
-                <BookOpen size={12} /> Leiðarvísir
+                <BookOpen size={12} /> {t('Leiðarvísir', 'Guide')}
               </span>
-              <span className="tag tag-blue">100% í vafranum</span>
-              <span className="tag tag-muted">Ekkert lykilorð</span>
+              <span className="tag tag-blue">{t('Vistast í vafranum', 'Stored in your browser')}</span>
+              <span className="tag tag-muted">{t('Ekkert lykilorð', 'No password needed')}</span>
             </div>
             <h1 style={{ margin: '4px 0 8px', fontSize: '1.5rem' }}>
-              Hvernig virkar Skákbyrjanir?
+              {t('Hvernig virka Skákbyrjanir?', 'How does Opening Driller work?')}
             </h1>
             <p className="muted" style={{ margin: 0, fontSize: '0.94rem', lineHeight: 1.55 }}>
-              Í stað þess að læra utanbókar langar 20-leikja meistaralínur sem þú sérð aldrei á borðinu,
-              greinir þetta tól <strong>þínar eigin skákir</strong> frá Chess.com og/eða Lichess. Það finnur
-              nákvæmlega hvað andstæðingar leika oftast á móti þér, bendir á hvar þú tapar stigum („leka“)
-              og þjálfar þig í betri svörum með snjallri endurtekningu (Spaced Repetition).
+              {t('Forritið greinir þínar eigin skákir frá Chess.com og Lichess, finnur algeng andsvör og veikar stöður og hjálpar þér að muna betri leiki með dreifðri endurtekningu.', 'Opening Driller analyses your Chess.com or Lichess games to find common replies and weak positions, then helps you remember better moves with spaced repetition.')}
             </p>
           </div>
 
           {!isConfigured && onBackToWelcome && (
             <button className="btn btn-primary" onClick={onBackToWelcome}>
-              Til baka í uppsetningu <ArrowRight size={15} />
+              {t('Til baka í uppsetningu', 'Back to setup')} <ArrowRight size={15} />
             </button>
           )}
         </div>
@@ -58,49 +58,40 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
         <div className="card-header">
           <h2 className="card-title">
             <Sparkles size={18} style={{ color: 'var(--accent)' }} />
-            Ferlið í 4 einföldum skrefum
+            {t('Ferlið í 4 einföldum skrefum', 'Get started in four steps')}
           </h2>
-          <span className="muted">Tekur innan við 2 mínútur að komast af stað</span>
         </div>
 
         <div className="guide-steps-grid">
           <div className="guide-step-card">
             <div className="step-num">1</div>
-            <h3 className="guide-step-title">Tengdu skákirnar þínar</h3>
+            <h3 className="guide-step-title">{t('Tengdu skákirnar þínar', 'Connect your games')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              Sláðu inn opinbera notandanafnið þitt á <strong>Chess.com</strong>, <strong>Lichess</strong>{' '}
-              eða bæði. Veldu tímaflokka (t.d. Blitz &amp; Rapid) og tímabil. Forritið sækir skákirnar og
-              smíðar leikjatré yfir þínar raunverulegu byrjanir.
+              {t('Sláðu inn opinbert notandanafn á Chess.com, Lichess eða báðum. Veldu tímaflokka og tímabil.', 'Enter your public Chess.com username, Lichess username or both, and choose the time controls and date range.')}
             </p>
           </div>
 
           <div className="guide-step-card">
             <div className="step-num">2</div>
-            <h3 className="guide-step-title">Smíðaðu æfingatré (Repertoire)</h3>
+            <h3 className="guide-step-title">{t('Smíðaðu æfingatré', 'Build a repertoire')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              Með <strong>Sjálfvirkri smíði</strong> fer kerfið yfir algengustu stöðurnar úr skákunum þínum
-              og velur sterk, hagnýt svör (<em>Hagnýtur / Human</em> eða <em>Stockfish</em>). Þú getur
-              svo bætt við eða breytt einstökum leikjum hvenær sem er.
+              {t('Notaðu Sjálfvirka smíði til að fá hagnýt svör, eða veldu byrjun úr Byrjanasafni. Þú getur breytt einstökum leikjum hvenær sem er.', 'Use Auto-build to pick practical replies, or choose an opening from the catalogue. You can edit individual moves at any time.')}
             </p>
           </div>
 
           <div className="guide-step-card">
             <div className="step-num">3</div>
-            <h3 className="guide-step-title">Æfðu í 5–10 mín. á dag</h3>
+            <h3 className="guide-step-title">{t('Æfðu í stuttum lotum', 'Practise in short sessions')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              Í <strong>Æfa (Drill)</strong> leikur andstæðingurinn á móti þér og þú svarar á borðinu.
-              Rétt svör fara lengra fram í tímann (SM-2) en stöður þar sem þú hikar eða gerir mistök
-              koma oftar upp þar til þær sitja fastar.
+              {t('Á Æfa svararðu á borðinu. Rétt svar án hjálpar lengir bilið í næstu rifjun; staða sem þú klikkar á kemur fyrr til baka.', 'On Drill, play your reply on the board. A clean answer increases the gap before the next review; missed positions come back sooner.')}
             </p>
           </div>
 
           <div className="guide-step-card">
             <div className="step-num">4</div>
-            <h3 className="guide-step-title">Lagaðu „lekana“</h3>
+            <h3 className="guide-step-title">{t('Lagaðu „lekana“', 'Work on weak positions')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              Á <strong>Yfirliti</strong> sérðu algengar stöður þar sem árangurinn þinn er undir 47%.
-              Smelltu á leka → skoðaðu tillögur á borðinu → vistaðu betra svar í repertoire og æfðu
-              það beint.
+              {t('Á Yfirliti sérðu algengar stöður þar sem árangurinn er undir 47%. Opnaðu stöðu, skoðaðu tillögur og vistaðu betra svar til að æfa.', 'The Dashboard flags common positions where you score below 47%. Open a position, compare suggestions and save a better reply to practise.')}
             </p>
           </div>
         </div>
@@ -112,31 +103,27 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           <div className="card-header">
             <h3 className="card-title">
               <LayoutDashboard size={17} style={{ color: 'var(--accent)' }} />
-              Yfirlit (Dashboard)
+              {t('Yfirlit', 'Dashboard')}
             </h3>
             {isConfigured && onNavigate && (
               <button className="btn btn-sm" onClick={() => onNavigate('dashboard')}>
-                Opna <ArrowRight size={13} />
+                {open} <ArrowRight size={13} />
               </button>
             )}
           </div>
           <ul className="guide-list">
             <li>
-              <strong>Hvítt &amp; Svart Repertoire:</strong> Sýnir fjölda vistaðra staða, hvað er{' '}
-              <span className="tag tag-green">Due í dag</span> (tilbúið til upprifjunar) og hvað er{' '}
-              <span className="tag tag-blue">Kunnað vel</span>.
+              {t('Æfingatré: sjáðu fjölda vistaðra staða, hvað er tilbúið til rifjunar og hvað þú kannt.', 'Repertoire: see how many positions are saved, ready to review or mastered.')}
             </li>
             <li>
               <strong>
                 <TrendingDown size={13} style={{ color: 'var(--danger)', verticalAlign: '-2px' }} />{' '}
-                Stærstu „lekarnir“:
+                {t('Stærstu „lekarnir“:', 'Biggest weaknesses:')}
               </strong>{' '}
-              Stöður sem koma oft upp hjá þér en þú færð undir 47% árangur í. Smelltu á línu til að
-              opna hana beint í <em>Kanna &amp; Smíða</em>.
+              {t('Smelltu á stöðu til að skoða hana í Kanna og smíða.', 'Click a position to open it in Explore & build.')}
             </li>
             <li>
-              <strong>Algengustu byrjanirnar:</strong> Yfirlit yfir sigur/jafntefli/tap-hlutfall í
-              helstu byrjunum með beinum <strong>Æfa</strong> hnappi.
+              {t('Algengustu byrjanir: sjáðu hlutfall sigra, jafntefla og tapa og opnaðu æfingu beint.', 'Most common openings: view win, draw and loss rates and go straight to practice.')}
             </li>
           </ul>
         </div>
@@ -145,30 +132,26 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           <div className="card-header">
             <h3 className="card-title">
               <Swords size={17} style={{ color: 'var(--accent)' }} />
-              Æfa (Drill)
+              {t('Æfa', 'Drill')}
             </h3>
             {isConfigured && onNavigate && (
               <button className="btn btn-sm" onClick={() => onNavigate('drill')}>
-                Opna <ArrowRight size={13} />
+                {open} <ArrowRight size={13} />
               </button>
             )}
           </div>
           <ul className="guide-list">
             <li>
-              <strong>3 æfingastillingar:</strong> <em>Spaced Rep</em> (stöður sem eru komnar á tíma í dag),{' '}
-              <em>Algengustu</em> (eftir tíðni í þínum skákum) og <em>Erfiðustu</em> (þar sem þú hefur klikkað).
+              {t('Upprifjun, Algengustu og Erfiðustu raða stöðunum sem eru komnar á tíma. Frjáls æfing telur ekki í framvindu.', 'Review, Most common and Hardest change the order of ready positions. Free practice does not count towards mastery.')}
             </li>
             <li>
-              <strong>Veldu byrjun eða afbrigði:</strong> Æfðu allt repertoire í einu, eina byrjanafjölskyldu
-              (t.d. Caro-Kann, Italian, Sicilian) eða ákveðna grein af borðinu.
+              {t('Æfðu allt æfingatréð, eina byrjun eða ákveðna grein.', 'Practise your repertoire, one opening or a specific branch.')}
             </li>
             <li>
-              <strong>Spila frá leik 1:</strong> Hakaðu í þetta ef þú vilt spila alla línuna frá upphafsstöðu
-              í stað þess að hoppa beint í æfingastöðuna.
+              {t('Frá leik 1: spilaðu alla línuna frá upphafsstöðu.', 'From move 1: play the entire line from the starting position.')}
             </li>
             <li>
-              <strong>Vísbending &amp; Sýna svar:</strong> Festistu? <em>Vísbending</em> lýsir upp manninn
-              sem á að hreyfa og <em>Sýna svar</em> teiknar rétta leikinn.
+              {t('Vísbending merkir manninn; Sýna svar teiknar rétta leikinn. Þú getur líka valið að sjá rétta leikinn strax eftir villu.', 'Hint marks the piece; Show answer draws the right move. You can also choose to see the right move immediately after a mistake.')}
             </li>
           </ul>
         </div>
@@ -177,40 +160,37 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           <div className="card-header">
             <h3 className="card-title">
               <Compass size={17} style={{ color: 'var(--accent)' }} />
-              Kanna &amp; Smíða (Explorer)
+              {t('Kanna og smíða', 'Explore & build')}
             </h3>
             {isConfigured && onNavigate && (
               <button className="btn btn-sm" onClick={() => onNavigate('explorer')}>
-                Opna <ArrowRight size={13} />
+                {open} <ArrowRight size={13} />
               </button>
             )}
           </div>
           <ul className="guide-list">
             <li>
-              <strong>Tölfræði &amp; Cloud Eval:</strong> Færðu menn á borðinu til að sjá hvað þú og
-              andstæðingar leikið oftast ásamt topp 5 Stockfish tillögum (Lichess Cloud Eval).
+              {t('Færðu menn á borðinu til að sjá algengustu leikina og tillögur Stockfish þegar Cloud Eval er í boði.', 'Play moves on the board to see the most common replies and Stockfish suggestions when Cloud Eval is available.')}
             </li>
             <li>
-              <strong>Örvalitir á borðinu:</strong>
+              <strong>{t('Örvalitir á borðinu:', 'Arrow colours:')}</strong>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
                 <span className="legend-pill">
                   <span className="legend-dot" style={{ background: '#3ecf8e' }} />
-                  Græn: Þinn vistaði leikur
+                  {t('Græn: Þinn vistaði leikur', 'Green: Your saved move')}
                 </span>
                 <span className="legend-pill">
                   <span className="legend-dot" style={{ background: '#5aa9ff' }} />
-                  Blá: Hagnýtur (Human)
+                  {t('Blá: Hagnýtur', 'Blue: Practical move')}
                 </span>
                 <span className="legend-pill">
                   <span className="legend-dot" style={{ background: '#f5b942' }} />
-                  Gul: Stockfish #1
+                  {t('Gul: Stockfish #1', 'Yellow: Stockfish #1')}
                 </span>
               </div>
             </li>
             <li>
-              <strong>Sjálfvirk smíði &amp; PGN:</strong> Láttu kerfið byggja upp heila grein frá
-              núverandi stöðu, smelltu á <strong>Æfa héðan</strong> til að drilla bara þessa grein,
-              eða fluttu inn/út PGN úr Lichess Study / Chessable.
+              {t('Smíðaðu grein frá núverandi stöðu, veldu Æfa héðan til að æfa hana eða fluttu PGN inn og út.', 'Build a branch from the current position, choose Practise from here to review it, or import and export PGN.')}
             </li>
           </ul>
         </div>
@@ -219,31 +199,29 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           <div className="card-header">
             <h3 className="card-title">
               <SettingsIcon size={17} style={{ color: 'var(--accent)' }} />
-              Stillingar &amp; Persónuvernd
+              {t('Stillingar og persónuvernd', 'Settings and privacy')}
             </h3>
             {isConfigured && onNavigate && (
               <button className="btn btn-sm" onClick={() => onNavigate('settings')}>
-                Opna <ArrowRight size={13} />
+                {open} <ArrowRight size={13} />
               </button>
             )}
           </div>
           <ul className="guide-list">
             <li>
               <strong>
-                <Lock size={13} style={{ verticalAlign: '-2px' }} /> 100% staðbundið í vafra:
+                <Lock size={13} style={{ verticalAlign: '-2px' }} /> {t('Vistast í vafranum:', 'Stored in your browser:')}
               </strong>{' '}
-              Skákir, repertoire og framvinda vistast bara í þínum vafra (IndexedDB &amp; localStorage).
-              Ekkert er sent á neinn bakenda.
+              {t('Skákir, æfingatré og framvinda vistast í vafranum.', 'Your games, repertoire and progress are stored in the browser.')}
             </li>
             <li>
               <strong>
-                <Download size={13} style={{ verticalAlign: '-2px' }} /> Afritun milli tækja:
+                <Download size={13} style={{ verticalAlign: '-2px' }} /> {t('Afritun milli tækja:', 'Backups across devices:')}
               </strong>{' '}
-              Sæktu <code>.json</code> afrit í Stillingum og hladdu því inn í símanum eða annarri tölvu.
+              {t('Sæktu JSON-afrit í Stillingum og hladdu því inn í öðru tæki.', 'Download a JSON backup in Settings and import it on another device.')}
             </li>
             <li>
-              <strong>Lichess samfélagstölfræði (valfrjálst):</strong> Ef þú setur inn ókeypis Lichess
-              API lykil í Stillingum sérðu einnig hvað 1200–1600 leikmenn leika oftast í hverri stöðu.
+              {t('Í Stillingum velurðu rating-bil fyrir samfélagstölfræði, lotustærð og fjölda réttra rifjana til að staða teljist kunnuð.', 'In Settings, choose rating bands for community stats, session size and how many correct reviews count as mastery.')}
             </li>
           </ul>
         </div>
@@ -254,52 +232,44 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
         <div className="card-header">
           <h3 className="card-title">
             <HelpCircle size={18} style={{ color: 'var(--blue)' }} />
-            Gott að vita &amp; algengar spurningar
+            {t('Algengar spurningar', 'Frequently asked questions')}
           </h3>
         </div>
 
         <div className="grid-2">
           <div className="faq-item">
             <h4>
-              <Cpu size={15} style={{ color: 'var(--blue)' }} /> Hvað er „Hagnýtur (Human)“ vs „Stockfish“?
+              <Cpu size={15} style={{ color: 'var(--blue)' }} /> {t('Hver er munurinn á „Hagnýtur“ og „Stockfish“?', 'What’s the difference between “Practical” and “Stockfish”?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              Efsti Stockfish-leikurinn krefst oft mjög skarpra framhaldsleikja sem erfitt er að muna í
-              hraðskák. <strong>Hagnýtur (Human)</strong> velur eðlilegan, traustan leik sem er næstum
-              jafn sterkur (innan ~0.4 frá besta vélleik) en mun auðveldari í spilun.
+              {t('Stockfish velur efsta vélleikinn. Hagnýtur leitar að traustum, eðlilegum leik sem er innan um 0,4 frá besta vélleik.', 'Stockfish picks the top engine move. Practical looks for a solid, natural move within about 0.4 of it.')}
             </p>
           </div>
 
           <div className="faq-item">
             <h4>
-              <Sparkles size={15} style={{ color: 'var(--accent)' }} /> Hvernig virkar Spaced Repetition (SM-2)?
+              <Sparkles size={15} style={{ color: 'var(--accent)' }} /> {t('Hvernig virkar dreifð endurtekning?', 'How does spaced repetition work?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              Sama reiknirit og Anki notar: þegar þú svarar rétt án vísbendingar lengist bilið sjálfkrafa
-              (1 dagur → 6 dagar → nokkrar vikur). Ef þú gerir mistök byrjar staðan aftur stutt til að
-              þú náir henni örugglega.
+              {t('Sama staða kemur mest einu sinni í lotu. Bilið er stutt fyrst og lengist eftir því sem þú manst stöðuna betur. Villa eða hjálp núllstillir röðina fyrir þá stöðu. Þú getur valið grunnbil, lengsta bil í lærdómi og bið eftir villu í Stillingum.', 'A position appears at most once per session. The gap starts short and grows as you recall it more reliably. A mistake or help resets the streak for that position. Set the starting gap, learning cap and wait after a mistake in Settings.')}
             </p>
           </div>
 
           <div className="faq-item">
             <h4>
-              <RefreshCw size={15} style={{ color: 'var(--accent)' }} /> Hvenær á ég að „Sækja nýjar skákir“?
+              <RefreshCw size={15} style={{ color: 'var(--accent)' }} /> {t('Hvenær á ég að sækja nýjar skákir?', 'When should I sync new games?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              Hvenær sem þú ert búinn að tefla nýjar skákir á Chess.com / Lichess. Smelltu á{' '}
-              <strong>Sækja nýjar skákir</strong> á Yfirliti til að uppfæra tölfræði og leka. Ef þú keyrir
-              svo <em>Sjálfvirka smíði</em> bætir hún bara við nýjum stöðum án þess að yfirskrifa þínar gömlu.
+              {t('Eftir að þú teflir nýjar skákir. Sæktu þær á Yfirliti til að uppfæra tölfræðina. Sjálfvirk smíði getur svo bætt við nýjum stöðum.', 'After you play new games. Sync them on the Dashboard to update statistics, then use Auto-build to add new positions.')}
             </p>
           </div>
 
           <div className="faq-item">
             <h4>
-              <Lock size={15} style={{ color: 'var(--warn)' }} /> Þarf ég að gefa upp lykilorð?
+              <Lock size={15} style={{ color: 'var(--warn)' }} /> {t('Þarf ég að gefa upp lykilorð?', 'Do I need to share a password?')}
             </h4>
             <p className="muted" style={{ margin: 0 }}>
-              Nei, aldrei! Forritið notar eingöngu opinberu, lesanlegu vefþjónusturnar (Public API) hjá
-              Chess.com og Lichess. Þú getur meira að segja prófað síðuna með hvaða opinbera notandanafni
-              sem er.
+              {t('Nei. Forritið sækir opinberar skákir og þarf bara opinbert Chess.com eða Lichess notandanafn.', 'No. The app fetches public games and only needs a public Chess.com or Lichess username.')}
             </p>
           </div>
         </div>
@@ -318,18 +288,17 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
           }}
         >
           <div>
-            <strong>Tilbúin(n) að æfa?</strong>
-            <div className="muted">Hoppaðu beint í Yfirlit, Drill eða Explorer.</div>
+            <strong>{t('Tilbúin að æfa?', 'Ready to practise?')}</strong>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button className="btn" onClick={() => onNavigate('dashboard')}>
-              <LayoutDashboard size={15} /> Yfirlit
+              <LayoutDashboard size={15} /> {t('Yfirlit', 'Dashboard')}
             </button>
             <button className="btn btn-primary" onClick={() => onNavigate('drill')}>
-              <Swords size={15} /> Byrja æfingu
+              <Swords size={15} /> {t('Byrja æfingu', 'Start practice')}
             </button>
             <button className="btn btn-blue" onClick={() => onNavigate('explorer')}>
-              <Compass size={15} /> Kanna &amp; Smíða
+              <Compass size={15} /> {t('Kanna og smíða', 'Explore & build')}
             </button>
           </div>
         </div>
