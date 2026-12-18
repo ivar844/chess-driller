@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Compass, LayoutDashboard, Settings as SettingsIcon, Swords } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BookOpen, Compass, LayoutDashboard, Settings as SettingsIcon, Swords, Zap } from 'lucide-react';
 import type {
   DashboardData,
   DrillFocusRequest,
@@ -8,6 +8,8 @@ import type {
   RepertoireStore,
   Settings,
   SideColor,
+  TacticProgressStore,
+  TacticsStore,
   TimeClass,
 } from '../shared/types';
 import { api } from './api';
@@ -18,9 +20,10 @@ import { DrillView } from './components/DrillView';
 import { ExplorerView } from './components/ExplorerView';
 import { GuideView } from './components/GuideView';
 import { SettingsView } from './components/SettingsView';
+import { TacticsView } from './components/TacticsView';
 import { WelcomeScreen } from './components/WelcomeScreen';
 
-type Tab = 'dashboard' | 'drill' | 'explorer' | 'guide' | 'settings';
+type Tab = 'dashboard' | 'drill' | 'tactics' | 'explorer' | 'guide' | 'settings';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('dashboard');
@@ -29,6 +32,12 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [repertoire, setRepertoire] = useState<RepertoireStore>({ white: {}, black: {} });
   const [progress, setProgress] = useState<ProgressStore>({});
+  const [tacticsStore, setTacticsStore] = useState<TacticsStore>({
+    puzzles: [],
+    scannedGameIds: [],
+    lastScannedAt: null,
+  });
+  const [tacticProgress, setTacticProgress] = useState<TacticProgressStore>({});
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [language, setLanguage] = useState<Language>(() => settings.language === 'en' ? 'en' : 'is');
   const t = getTranslator(language);
@@ -56,16 +65,20 @@ export function App() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [dash, rep, prog, sett, proxyOk] = await Promise.all([
+      const [dash, rep, prog, tacStore, tacProg, sett, proxyOk] = await Promise.all([
         api.getDashboard(),
         api.getRepertoire(),
         api.getProgress(),
+        api.getTacticsStore(),
+        api.getTacticProgress(),
         api.getSettings(),
         api.isExplorerProxyAvailable(),
       ]);
       setDashboard(dash);
       setRepertoire(rep);
       setProgress(prog);
+      setTacticsStore(tacStore);
+      setTacticProgress(tacProg);
       setSettings(sett);
       setLanguage(loadSettings().language === 'en' ? 'en' : 'is');
       setExplorerProxyActive(proxyOk);
@@ -98,25 +111,6 @@ export function App() {
       // ignore
     }
   }, []);
-
-  useEffect(() => {
-    let timer: number | undefined;
-    const scheduleRefresh = () => {
-      const now = Date.now();
-      let next = Infinity;
-      for (const card of Object.values(progress)) {
-        if (card.dueAt > now) next = Math.min(next, card.dueAt);
-      }
-      if (Number.isFinite(next)) {
-        timer = window.setTimeout(() => {
-          refreshDashboard();
-          scheduleRefresh();
-        }, Math.min(next - now, 2_147_483_647));
-      }
-    };
-    scheduleRefresh();
-    return () => window.clearTimeout(timer);
-  }, [progress, refreshDashboard]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -267,6 +261,15 @@ export function App() {
   const totalDue =
     (dashboard?.repertoireCounts.whiteDue ?? 0) + (dashboard?.repertoireCounts.blackDue ?? 0);
 
+  const tacticsSummary = useMemo(() => {
+    let solved = 0;
+    for (const p of tacticsStore.puzzles) {
+      if (tacticProgress[p.id]?.lastCorrect) solved += 1;
+    }
+    const total = tacticsStore.puzzles.length;
+    return { total, due: total - solved, solved };
+  }, [tacticsStore.puzzles, tacticProgress]);
+
   const needsSetup =
     ready &&
     !settings?.username &&
@@ -315,6 +318,17 @@ export function App() {
             >
               <Swords size={16} /> {t('Æfa', 'Drill')}
               {totalDue > 0 && <span className="nav-badge" title={t('Tilbúnar stöður fyrir báða liti', 'Positions ready for both colours')}>{totalDue}</span>}
+            </button>
+            <button
+              className={`nav-tab ${tab === 'tactics' ? 'active' : ''}`}
+              onClick={() => setTab('tactics')}
+            >
+              <Zap size={16} /> {t('Taktík', 'Tactics')}
+              {tacticsSummary.due > 0 && (
+                <span className="nav-badge" title={t('Taktíkur tilbúnar til upprifjunar', 'Tactics ready to review')}>
+                  {tacticsSummary.due}
+                </span>
+              )}
             </button>
             <button
               className={`nav-tab ${tab === 'explorer' ? 'active' : ''}`}
@@ -384,6 +398,7 @@ export function App() {
                 dashboard={dashboard}
                 repertoire={repertoire}
                 progress={progress}
+                tacticsSummary={tacticsSummary}
                 settings={settings}
                 explorerProxyActive={explorerProxyActive}
                 syncing={syncing}
@@ -392,6 +407,7 @@ export function App() {
                 onStartDrill={startDrill}
                 onDrillOpening={drillOpeningFamily}
                 onDrillFocus={drillFocusedPositions}
+                onOpenTactics={() => setTab('tactics')}
                 onQuickAutoBuild={handleQuickAutoBuild}
                 onOpenInExplorer={openInExplorer}
                 onRepertoireUpdated={(rep) => {
@@ -422,6 +438,19 @@ export function App() {
                   refreshDashboard();
                 }}
                 onOpenInExplorer={openInExplorer}
+              />
+            )}
+
+            {tab === 'tactics' && (
+              <TacticsView
+                tacticsStore={tacticsStore}
+                tacticProgress={tacticProgress}
+                settings={settings}
+                syncingGames={syncing}
+                onTacticsStoreUpdated={setTacticsStore}
+                onTacticProgressUpdated={setTacticProgress}
+                onSyncGames={handleSync}
+                onNotify={notify}
               />
             )}
 

@@ -30,7 +30,6 @@ import type {
 import { api } from '../api';
 import {
   formatLine,
-  formatRelativeDue,
   getLegalDests,
   getOpeningFamily,
   getOpeningVariation,
@@ -154,7 +153,6 @@ export function DrillView({
   const [isLearnPreview, setIsLearnPreview] = useState(false);
   const [sessionComplete, setSessionComplete] = useState(false);
   const [freePractice, setFreePractice] = useState(false);
-  const [now, setNow] = useState(Date.now);
 
   const [feedback, setFeedback] = useState<FeedbackState>({
     kind: 'info',
@@ -165,6 +163,8 @@ export function DrillView({
   const [sessionStats, setSessionStats] = useState(EMPTY_SESSION_STATS);
 
   const shownKeysRef = useRef(new Set<string>());
+  const seenCountRef = useRef<number>(0);
+  const retryQueueRef = useRef<Array<{ card: RepertoireEntry; readyAt: number }>>([]);
   const attemptRef = useRef<'perfect' | 'hint' | 'wrong'>('perfect');
   const newSeenCountRef = useRef<number>(0);
   const progressRef = useRef<ProgressStore>(progress);
@@ -202,8 +202,8 @@ export function DrillView({
 
   // Mastery breakdown per opening family
   const openingFamilies = useMemo(
-    () => computeOpeningMastery(entries, progress, color, masteryTarget, now),
-    [entries, progress, color, masteryTarget, now],
+    () => computeOpeningMastery(entries, progress, color, masteryTarget),
+    [entries, progress, color, masteryTarget],
   );
 
   const isFocusedDrill = Boolean(focusRequest && focusRequest.posKeys.length > 0);
@@ -253,42 +253,44 @@ export function DrillView({
     return list;
   }, [entries, focusRequest, openingFilter, variationFilter, prefixLine]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const { dueCount, nextDue } = useMemo(() => {
-    let dueCount = 0;
-    let nextDue = Infinity;
+  const dueCount = useMemo(() => {
+    let count = 0;
     for (const entry of filteredEntries) {
       const card = progress[`${color}:${entry.posKey}`];
-      if (!card || card.dueAt <= now) dueCount += 1;
-      else nextDue = Math.min(nextDue, card.dueAt);
+      if (!isCardMastered(card, masteryTarget)) count += 1;
     }
-    return { dueCount, nextDue };
-  }, [filteredEntries, progress, color, now]);
+    return count;
+  }, [filteredEntries, progress, color, masteryTarget]);
 
   const buildPriorityQueue = useCallback(
     (progSnapshot: ProgressStore, practice: boolean): RepertoireEntry[] => {
-      const now = Date.now();
       const canAddNew = newSeenCountRef.current < maxNewPerSession;
       const eligible = filteredEntries.filter((entry) => {
         if (shownKeysRef.current.has(entry.posKey)) return false;
         if (practice || isFocusedDrill) return true;
         const p = progSnapshot[`${color}:${entry.posKey}`];
-        return p ? p.dueAt <= now : canAddNew;
+        if (!p) return canAddNew;
+        if (mode === 'due') return !isCardMastered(p, masteryTarget);
+        return true;
       });
       if (isFocusedDrill) {
         return eligible;
       }
+
+      const nowTs = Date.now();
       const scored = eligible.map((entry) => {
         const p = progSnapshot[`${color}:${entry.posKey}`];
         const importance = entry.reachPct ? entry.reachPct * 4 : entry.weight * 2;
 
         let priority = importance;
         if (mode === 'due') {
-          priority += p ? 1200 + p.lapses * 220 : 950 + importance;
+          if (p) {
+            const missedBoost = !p.lastCorrect ? 450 : 0;
+            const ageMin = Math.min(600, Math.max(0, (nowTs - p.lastReviewedAt) / 60000));
+            priority += 1100 + missedBoost + p.lapses * 180 - p.reps * 90 + ageMin;
+          } else {
+            priority += 950 + importance;
+          }
           // Slightly prefer shallower lines first so openings build cleanly from the root
           priority -= entry.line.length * 12;
         } else if (mode === 'weak') {
@@ -303,20 +305,27 @@ export function DrillView({
       scored.sort((a, b) => b.priority - a.priority);
       return scored.map((s) => s.entry);
     },
-    [filteredEntries, color, mode, maxNewPerSession, isFocusedDrill],
+    [filteredEntries, color, mode, maxNewPerSession, isFocusedDrill, masteryTarget],
   );
 
   // Setup a card on the board (either fresh or directly chained from previous board state!)
   const loadCard = useCallback(
-    (card: RepertoireEntry, practice: boolean, chainedFromChess?: Chess) => {
+    (card: RepertoireEntry, practice: boolean, chainedFromChess?: Chess, forceTestFromMemory = false) => {
       clearTimer();
       setCurrentCard(card);
       attemptRef.current = 'perfect';
       shownKeysRef.current.add(card.posKey);
+      seenCountRef.current += 1;
 
       const cardProg = progressRef.current[`${color}:${card.posKey}`];
-      if (!practice && !cardProg) newSeenCountRef.current += 1;
-      const shouldLearnPreview = !practice && !isFocusedDrill && learnNewFirst && !fromMoveOne && !cardProg;
+      if (!practice && !cardProg && !forceTestFromMemory) newSeenCountRef.current += 1;
+      const shouldLearnPreview =
+        !forceTestFromMemory &&
+        !practice &&
+        !isFocusedDrill &&
+        learnNewFirst &&
+        !fromMoveOne &&
+        !cardProg;
 
       setIsLearnPreview(shouldLearnPreview);
 
@@ -352,7 +361,10 @@ export function DrillView({
           setFeedback({
             kind: 'info',
             title: bilingual(`Ný staða: leiktu ${card.moveSan}`, `New position: play ${card.moveSan}`),
-            detail: bilingual(`${card.note ? `${card.note} — ` : ''}Eftir stutt hlé prófarðu stöðuna úr minni.`, 'Follow the arrow. After a short break, you’ll review this position from memory.'),
+            detail: bilingual(
+              `${card.note ? `${card.note} — ` : ''}Kemur aftur án örvar eftir 2 stöður.`,
+              `${card.note ? `${card.note} — ` : ''}Follow the arrow — this position returns without the arrow in 2 positions.`,
+            ),
           });
         } else {
           setFeedback({
@@ -464,17 +476,32 @@ export function DrillView({
 
   const pickNextCard = useCallback(
     (practice: boolean) => {
-      const [next] = shownKeysRef.current.size < effectiveSessionSize
-        ? buildPriorityQueue(progressRef.current, practice)
-        : [];
-      if (!next) {
-        setSessionComplete(true);
-        setCurrentCard(null);
-        setWaitingUser(false);
+      const readyRetryIdx = retryQueueRef.current.findIndex(
+        (item) => item.readyAt <= seenCountRef.current,
+      );
+      if (readyRetryIdx >= 0) {
+        const [retryItem] = retryQueueRef.current.splice(readyRetryIdx, 1);
+        loadCard(retryItem.card, practice, undefined, true);
         return;
       }
 
-      loadCard(next, practice);
+      const [next] = shownKeysRef.current.size < effectiveSessionSize
+        ? buildPriorityQueue(progressRef.current, practice)
+        : [];
+      if (next) {
+        loadCard(next, practice);
+        return;
+      }
+
+      if (retryQueueRef.current.length > 0) {
+        const retryItem = retryQueueRef.current.shift()!;
+        loadCard(retryItem.card, practice, undefined, true);
+        return;
+      }
+
+      setSessionComplete(true);
+      setCurrentCard(null);
+      setWaitingUser(false);
     },
     [buildPriorityQueue, loadCard, effectiveSessionSize],
   );
@@ -483,6 +510,8 @@ export function DrillView({
     (enableFreePractice = false) => {
       clearTimer();
       shownKeysRef.current.clear();
+      seenCountRef.current = 0;
+      retryQueueRef.current = [];
       newSeenCountRef.current = 0;
       setFreePractice(enableFreePractice);
       setSessionComplete(false);
@@ -541,7 +570,6 @@ export function DrillView({
   const recordReview = (card: RepertoireEntry, grade: ReviewGrade) => {
     const result = api.recordReviewSync(color, card.posKey, grade);
     progressRef.current = result.progress;
-    setNow(Date.now());
     onProgressUpdated(result.progress);
     return result.card;
   };
@@ -647,17 +675,41 @@ export function DrillView({
         newlyMastered: s.newlyMastered + Number(justMastered),
       }));
 
+      if (!freePractice && !isFocusedDrill) {
+        const alreadyQueued = retryQueueRef.current.some((item) => item.card.posKey === currentCard.posKey);
+        if (!alreadyQueued) {
+          if (isLearnPreview) {
+            retryQueueRef.current.push({ card: currentCard, readyAt: seenCountRef.current + 2 });
+          } else if (!recalled) {
+            retryQueueRef.current.push({ card: currentCard, readyAt: seenCountRef.current + 3 });
+          }
+        }
+      }
+
       let title = bilingual(`Rétt! ${played.san}`, `Correct! ${played.san}`);
-      if (justMastered) title = bilingual(`Kunnað (${masteryTarget}/${masteryTarget})!`, `Mastered (${masteryTarget}/${masteryTarget})!`);
-      else if (isLearnPreview) title = bilingual(`${played.san} — næst prófarðu án örvar`, `${played.san} — next time, try it without the arrow`);
-      else if (!recalled) title = bilingual(`${played.san} — nú hefurðu æft rétta leikinn`, `${played.san} — you’ve practised the right move`);
+      let detail: Record<Language, string> | undefined;
+      if (justMastered) {
+        title = bilingual(`Kunnað (${masteryTarget}/${masteryTarget})!`, `Mastered (${masteryTarget}/${masteryTarget})!`);
+      } else if (isLearnPreview) {
+        title = bilingual(`${played.san} — næst prófarðu án örvar`, `${played.san} — next time, try it without the arrow`);
+        if (!freePractice && !isFocusedDrill) {
+          detail = bilingual('Kemur aftur eftir 2 stöður.', 'Returns in 2 positions.');
+        }
+      } else if (!recalled) {
+        title = bilingual(`${played.san} — nú hefurðu æft rétta leikinn`, `${played.san} — you’ve practised the right move`);
+        if (!freePractice && !isFocusedDrill) {
+          detail = bilingual('Kemur aftur eftir nokkrar stöður.', 'Returns in a few positions.');
+        }
+      } else if (!freePractice && updated) {
+        detail = bilingual(
+          `Kunnátta: ${Math.min(updated.reps, masteryTarget)}/${masteryTarget}`,
+          `Mastery: ${Math.min(updated.reps, masteryTarget)}/${masteryTarget}`,
+        );
+      }
       setFeedback({
         kind: 'ok',
         title,
-        detail: freePractice ? undefined : bilingual(
-          `Næsta upprifjun: ${formatRelativeDue(updated?.dueAt, 'is')}`,
-          `Next review: ${formatRelativeDue(updated?.dueAt, 'en')}`,
-        ),
+        detail,
       });
 
       const followUp = !fromMoveOne && !isFocusedDrill && shownKeysRef.current.size < effectiveSessionSize ? findFollowUpCard(currentCard) : null;
@@ -948,7 +1000,7 @@ export function DrillView({
           </div>
           <h2 style={{ margin: '0 0 6px' }}>
             {positionsSeen === 0 && !freePractice && dueCount === 0
-              ? t('Taktu þér hlé', 'Take a break')
+              ? t('Allar stöður kunnaðar!', 'All positions mastered!')
               : t('Lotu lokið!', 'Session complete!')}
           </h2>
           {positionsSeen > 0 && (
@@ -967,22 +1019,17 @@ export function DrillView({
             <p className="muted">{t('Hámarksfjölda staða í lotunni var náð.', 'You reached the position limit for this session.')}</p>
           )}
           {!freePractice && !isFocusedDrill && positionsSeen < sessionSize && dueCount === 0 && (
-            <p className="muted">{t('Engar fleiri stöður eru tilbúnar núna í þessari síu.', 'No more positions are ready now in this filter.')}</p>
+            <p className="muted">{t('Allar stöður í þessari síu eru kunnaðar! Þú getur æft áfram í frjálsri æfingu.', 'All positions in this filter are mastered! You can keep going in free practice.')}</p>
           )}
           {!freePractice && !isFocusedDrill && positionsSeen < sessionSize && dueCount > 0 && (
             <p className="muted">
-              {t('Fleiri stöður bíða næstu lotu. Sama staða kemur aðeins einu sinni í hverri lotu og hámark er á nýjum stöðum.',
-                'More positions are available for the next session. Each position appears at most once per session, and new positions are capped.')}
+              {t('Fleiri stöður bíða í næstu lotu.', 'More positions are ready in the next session.')}
             </p>
           )}
           {isFocusedDrill && (
             <p className="muted">
               {t('Þú kláraðir valdar stöður úr nýlegum skákum.', 'You completed the selected positions from your recent games.')}
             </p>
-          )}
-
-          {!isFocusedDrill && dueCount === 0 && Number.isFinite(nextDue) && (
-            <p>{t('Næsta staða tilbúin', 'Next position ready')} {formatRelativeDue(nextDue, language, now)}.</p>
           )}
 
           {sessionStats.newlyMastered > 0 && (
@@ -1139,16 +1186,8 @@ export function DrillView({
                     <MasteryDots reps={cardProg?.reps ?? 0} target={masteryTarget} />
                   </div>
                   <div className="muted" style={{ fontSize: '0.78rem' }}>
-                    {t('Réttar upprifjanir í röð án hjálpar. Villa eða hjálp færir þessa stöðu aftur í 0.',
-                      'Consecutive correct recalls without help. A mistake or help resets this position to 0.')}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                    <span className="muted">{t('Næsta upprifjun', 'Next review')}</span>
-                    <span>
-                      {cardProg
-                        ? `${formatRelativeDue(cardProg.dueAt, language, now)} (${t(`villur: ${cardProg.lapses}`, `mistakes: ${cardProg.lapses}`)})`
-                        : t('Ný staða', 'New position')}
-                    </span>
+                    {t('Rétt svör í röð án hjálpar. Villa eða hjálp færir þessa stöðu aftur í 0 og hún kemur aftur eftir nokkrar stöður.',
+                      'Consecutive correct recalls without help. A mistake or help resets this position to 0 and brings it back in a few positions.')}
                   </div>
                   <div style={{ marginTop: 4 }}>
                     <button

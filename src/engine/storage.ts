@@ -3,6 +3,8 @@ import type {
   ProgressStore,
   RepertoireStore,
   Settings,
+  TacticProgressStore,
+  TacticsStore,
 } from '../../shared/types';
 import { getTranslator } from '../i18n';
 import { DEFAULT_REVIEW_TIMING, updatePendingLearningReviews } from './sm2';
@@ -172,12 +174,33 @@ export async function saveExplorerCache(cache: Record<string, CachedLichessExplo
   await idbSet('explorer_cache', cache);
 }
 
+export async function loadTacticsStore(): Promise<TacticsStore> {
+  return idbGet<TacticsStore>('tactics_store', {
+    puzzles: [],
+    scannedGameIds: [],
+    lastScannedAt: null,
+  });
+}
+
+export async function saveTacticsStore(store: TacticsStore): Promise<void> {
+  await idbSet('tactics_store', store);
+}
+
+export function loadTacticProgress(): TacticProgressStore {
+  return lsGet<TacticProgressStore>('tactic_progress', {});
+}
+
+export function saveTacticProgress(progress: TacticProgressStore): void {
+  lsSet('tactic_progress', progress);
+}
+
 export interface BackupPayload {
   version: 1;
   exportedAt: number;
   settings: Omit<Settings, 'lichessToken'>;
   repertoire: RepertoireStore;
   progress: ProgressStore;
+  tacticProgress?: TacticProgressStore;
 }
 
 export function createBackupPayload(): BackupPayload {
@@ -188,6 +211,7 @@ export function createBackupPayload(): BackupPayload {
     settings: safeSettings,
     repertoire: loadRepertoire(),
     progress: loadProgress(),
+    tacticProgress: loadTacticProgress(),
   };
 }
 
@@ -208,5 +232,8 @@ export function restoreBackupPayload(payload: BackupPayload): void {
   }
   if (payload.progress) {
     saveProgress(payload.progress);
+  }
+  if (payload.tacticProgress) {
+    saveTacticProgress(payload.tacticProgress);
   }
 }

@@ -303,19 +303,16 @@ export function buildDashboardData(
   progress: ProgressStore,
   masteryTarget = 5,
 ): DashboardData {
-  const now = Date.now();
-
   const countRep = (color: SideColor) => {
     const entries = Object.values(color === 'w' ? repertoire.white : repertoire.black);
     let due = 0;
     let mastered = 0;
     for (const entry of entries) {
       const p = progress[progressKey(color, entry.posKey)];
-      if (!p || p.dueAt <= now) {
-        due += 1;
-      }
       if (isCardMastered(p, masteryTarget)) {
         mastered += 1;
+      } else {
+        due += 1;
       }
     }
     return { total: entries.length, due, mastered };

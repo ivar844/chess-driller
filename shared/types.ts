@@ -29,6 +29,12 @@ export interface Settings {
   language: Language;
 }
 
+export interface GamePlyEval {
+  cp?: number; // White POV
+  mate?: number; // White POV
+  bestUci?: string;
+}
+
 export interface StoredGame {
   id: string;
   source?: GameSource;
@@ -41,7 +47,8 @@ export interface StoredGame {
   oppRating: number;
   eco: string;
   openingName: string;
-  moves: string[]; // SAN array (opening moves up to 28 plies)
+  moves: string[]; // Full game SAN array (up to 300 plies)
+  evals?: Array<GamePlyEval | null>; // Optional Lichess server analysis per ply
 }
 
 export interface PlayerProfileSummary {
@@ -287,4 +294,68 @@ export interface DrillFocusRequest {
   posKeys: string[];
   label: Record<Language, string>;
   playedMoveByPosKey?: Record<string, string>;
+}
+
+export type TacticMotif =
+  | 'mate'
+  | 'back_rank'
+  | 'fork'
+  | 'hanging_piece'
+  | 'pin_skewer'
+  | 'discovered_attack'
+  | 'promotion'
+  | 'winning_trade'
+  | 'forcing_check'
+  | 'defensive_move'
+  | 'tactical_strike';
+
+export interface TacticPuzzle {
+  id: string;
+  gameId: string;
+  gameUrl: string;
+  source?: GameSource;
+  endTime: number;
+  timeClass: TimeClass;
+  color: SideColor;
+  openingName: string;
+  ply: number;
+  moveNumber: number;
+  fen: string;
+  fenBeforeOppMove?: string;
+  oppLastMoveUci?: string;
+  oppLastMoveSan?: string;
+  playedSan: string;
+  playedUci: string;
+  solutionUci: string[];
+  solutionSan: string[];
+  evalBestCp?: number;
+  evalBestMate?: number;
+  evalPlayedCp?: number;
+  evalPlayedMate?: number;
+  swingCp: number;
+  primaryMotif: TacticMotif;
+  motifs: TacticMotif[];
+  kind: 'missed_win' | 'blunder';
+  createdAt: number;
+}
+
+export interface TacticProgress {
+  puzzleId: string;
+  reps: number;
+  lapses: number;
+  ease: number;
+  intervalDays: number;
+  dueAt: number;
+  lastReviewedAt: number;
+  lastCorrect: boolean;
+  totalCorrect: number;
+  totalWrong: number;
+}
+
+export type TacticProgressStore = Record<string, TacticProgress>;
+
+export interface TacticsStore {
+  puzzles: TacticPuzzle[];
+  scannedGameIds: string[];
+  lastScannedAt: number | null;
 }

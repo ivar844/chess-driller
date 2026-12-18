@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Sparkles,
   TrendingDown,
+  Zap,
 } from 'lucide-react';
 import type {
   DashboardData,
@@ -27,6 +28,7 @@ interface DashboardViewProps {
   dashboard: DashboardData | null;
   repertoire: RepertoireStore;
   progress: ProgressStore;
+  tacticsSummary?: { total: number; due: number; solved: number };
   settings: Settings | null;
   explorerProxyActive: boolean;
   syncing: boolean;
@@ -35,6 +37,7 @@ interface DashboardViewProps {
   onStartDrill: (color: SideColor) => void;
   onDrillOpening: (color: SideColor, openingFamily: string) => void;
   onDrillFocus: (req: Omit<DrillFocusRequest, 'id'>) => void;
+  onOpenTactics?: () => void;
   onQuickAutoBuild: (color: SideColor) => void;
   onOpenInExplorer: (color: SideColor, line: string[]) => void;
   onRepertoireUpdated: (rep: RepertoireStore) => void;
@@ -59,6 +62,7 @@ export function DashboardView({
   dashboard,
   repertoire,
   progress,
+  tacticsSummary,
   settings,
   explorerProxyActive,
   syncing,
@@ -67,6 +71,7 @@ export function DashboardView({
   onStartDrill,
   onDrillOpening,
   onDrillFocus,
+  onOpenTactics,
   onQuickAutoBuild,
   onOpenInExplorer,
   onRepertoireUpdated,
@@ -269,6 +274,46 @@ export function DashboardView({
         })}
       </div>
 
+      {/* Tactics quick-access card */}
+      {onOpenTactics && (
+        <div
+          className="card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h3 className="card-title">
+                <Zap size={17} style={{ color: 'var(--warn)' }} />
+                {t('Taktík úr þínum eigin skákum', 'Tactics from your own games')}
+              </h3>
+              <div className="muted" style={{ fontSize: '0.84rem', marginTop: 2 }}>
+                {tacticsSummary && tacticsSummary.total > 0
+                  ? t(
+                      `${tacticsSummary.total} taktíkur fundnar · ${tacticsSummary.due} óleystar · ${tacticsSummary.solved} leystar`,
+                      `${tacticsSummary.total} tactics found · ${tacticsSummary.due} unsolved · ${tacticsSummary.solved} solved`,
+                    )
+                  : t(
+                      'Skannaðu heilar skákir með Stockfish WASM í vafranum til að búa til taktíkþrautir úr þínum eigin mistökum.',
+                      'Scan your full games with in-browser Stockfish WASM to build tactics puzzles from your real mistakes.',
+                    )}
+              </div>
+            </div>
+          </div>
+          <button className="btn btn-primary" onClick={onOpenTactics}>
+            <Zap size={15} />
+            {tacticsSummary && tacticsSummary.total > 0
+              ? t('Æfa taktík', 'Practise tactics')
+              : t('Opna og skanna skákir', 'Open and scan games')}
+          </button>
+        </div>
+      )}
+
       {/* Per-Opening Mastery Progress Bars */}
       {(whiteMastery.length > 0 || blackMastery.length > 0) && (
         <div className="grid-2">
@@ -283,7 +328,7 @@ export function DashboardView({
                   {sec.title}
                 </h3>
                 <span className="muted" style={{ fontSize: '0.8rem' }}>
-                  {t(`Markmið: ${masteryTarget} réttar rifjanir með hléum`, `Goal: ${masteryTarget} correct spaced reviews`)}
+                  {t(`Markmið: ${masteryTarget} rétt svör í röð`, `Goal: ${masteryTarget} correct recalls in a row`)}
                 </span>
               </div>
 

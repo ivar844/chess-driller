@@ -26,9 +26,6 @@ interface SettingsViewProps {
 }
 
 const ALL_RATINGS = [1000, 1200, 1400, 1600, 1800, 2000];
-const REVIEW_START_OPTIONS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60];
-const REVIEW_MAX_OPTIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
-const SHORT_WAIT_OPTIONS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60];
 const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string; hint: string }> = [
   { id: 'bullet', label: 'Bullet', hint: '1 min, 1|1, 2|1' },
   { id: 'blitz', label: 'Blitz', hint: '3 min, 3|2, 5 min' },
@@ -145,7 +142,7 @@ export function SettingsView({
 
         <div className="grid-2">
           <div className="form-field">
-            <label>{t('Hversu margar réttar rifjanir með hléum til að teljast „kunnað“?', 'How many correct spaced reviews to master a position?')}</label>
+            <label>{t('Hversu oft rétt í röð til að staða teljist „kunnuð“?', 'How many consecutive correct recalls to master a position?')}</label>
             <select
               className="input"
               value={form.masteryTarget ?? 5}
@@ -156,7 +153,7 @@ export function SettingsView({
               ))}
             </select>
             <span className="muted" style={{ fontSize: '0.78rem' }}>
-              {t('Aðeins rétt svar í fyrstu tilraun án hjálpar telur. Villa eða hjálp núllstillir röðina fyrir þá stöðu.', 'Only a correct first try without help counts. A mistake or help resets the streak for that position.')}
+              {t('Aðeins rétt svar í fyrstu tilraun án hjálpar telur. Villa eða hjálp núllstillir röðina og staðan kemur aftur eftir nokkrar stöður.', 'Only a correct first try without help counts. A mistake or help resets the streak and brings the position back in a few positions.')}
             </span>
           </div>
 
@@ -201,44 +198,6 @@ export function SettingsView({
               {[1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 30, 40, 50, 75, 100].map((size) => (
                 <option key={size} value={size}>{size}{size === DEFAULT_SETTINGS.maxNewPerSession && t(' (sjálfgefið)', ' (default)')}</option>
               ))}
-            </select>
-          </div>
-        </div>
-
-        <h4>{t('Bil milli upprifjana', 'Review intervals')}</h4>
-        <p className="muted">
-          {t('Grunnbilið lengist eftir rétt svör á sömu stöðu. Stöður sem þú klikkar oftar á fá styttra bil. Hámarkið hér gildir meðan staðan er enn í lærdómi.',
-            'The starting gap grows after correct recalls. Positions you miss more often return sooner. The maximum below applies while a position is still being learned.')}
-        </p>
-        <div className="grid-2">
-          <div className="form-field">
-            <label htmlFor="review-start">{t('Grunnbil eftir fyrsta rétta svar', 'Starting gap after the first correct recall')}</label>
-            <select id="review-start" className="input" value={form.reviewStartMinutes} onChange={(e) => {
-              const reviewStartMinutes = Number(e.target.value);
-              const reviewMaxMinutes = REVIEW_MAX_OPTIONS.find((minutes) => minutes >= Math.max(reviewStartMinutes, form.reviewMaxMinutes)) ?? form.reviewMaxMinutes;
-              setForm({ ...form, reviewStartMinutes, reviewMaxMinutes });
-            }}>
-              {REVIEW_START_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} {t('mín.', 'min')}</option>)}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="review-max">{t('Lengsta bil meðan staðan er í lærdómi', 'Longest gap while learning')}</label>
-            <select id="review-max" className="input" value={form.reviewMaxMinutes} onChange={(e) => setForm({ ...form, reviewMaxMinutes: Number(e.target.value) })}>
-              {REVIEW_MAX_OPTIONS.map((minutes) => (
-                <option key={minutes} value={minutes} disabled={minutes < form.reviewStartMinutes}>{minutes} {t('mín.', 'min')}</option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="review-retry">{t('Bið eftir villu eða hjálp', 'Wait after a mistake or help')}</label>
-            <select id="review-retry" className="input" value={form.retryMinutes} onChange={(e) => setForm({ ...form, retryMinutes: Number(e.target.value) })}>
-              {SHORT_WAIT_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} {t('mín.', 'min')}</option>)}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="review-preview">{t('Bið eftir að læra nýja stöðu með ör', 'Wait after learning a new position with an arrow')}</label>
-            <select id="review-preview" className="input" value={form.previewMinutes} onChange={(e) => setForm({ ...form, previewMinutes: Number(e.target.value) })}>
-              {SHORT_WAIT_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} {t('mín.', 'min')}</option>)}
             </select>
           </div>
         </div>

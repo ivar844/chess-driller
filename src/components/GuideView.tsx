@@ -12,12 +12,13 @@ import {
   Sparkles,
   Swords,
   TrendingDown,
+  Zap,
 } from 'lucide-react';
 import { useText } from '../i18n';
 
 interface GuideViewProps {
   isConfigured: boolean;
-  onNavigate?: (tab: 'dashboard' | 'drill' | 'explorer' | 'settings') => void;
+  onNavigate?: (tab: 'dashboard' | 'drill' | 'tactics' | 'explorer' | 'settings') => void;
   onBackToWelcome?: () => void;
 }
 
@@ -83,7 +84,7 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             <div className="step-num">3</div>
             <h3 className="guide-step-title">{t('Æfðu í stuttum lotum', 'Practise in short sessions')}</h3>
             <p className="muted" style={{ margin: 0 }}>
-              {t('Á Æfa svararðu á borðinu. Rétt svar án hjálpar lengir bilið í næstu rifjun; staða sem þú klikkar á kemur fyrr til baka.', 'On Drill, play your reply on the board. A clean answer increases the gap before the next review; missed positions come back sooner.')}
+              {t('Á Æfa svararðu á borðinu. Staða sem þú klikkar á kemur fljótt aftur eftir nokkrar stöður þar til þú nærð réttum endurtekningum í röð.', 'On Drill, play your reply on the board. Missed positions return after a few positions until you hit consecutive clean recalls.')}
             </p>
           </div>
 
@@ -156,6 +157,31 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             </li>
             <li>
               {t('Vísbending merkir manninn; Sýna svar teiknar rétta leikinn. Þú getur líka valið að sjá rétta leikinn strax eftir villu.', 'Hint marks the piece; Show answer draws the right move. You can also choose to see the right move immediately after a mistake.')}
+            </li>
+          </ul>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <h3 className="card-title">
+              <Zap size={17} style={{ color: 'var(--warn)' }} />
+              {t('Taktík', 'Tactics')}
+            </h3>
+            {isConfigured && onNavigate && (
+              <button className="btn btn-sm" onClick={() => onNavigate('tactics')}>
+                {open} <ArrowRight size={13} />
+              </button>
+            )}
+          </div>
+          <ul className="guide-list">
+            <li>
+              {t('Skannaðu heilar skákir beint í vafranum með Stockfish WASM og Lichess-greiningum til að finna misstar taktíkur.', 'Scan complete games right in your browser with Stockfish WASM and Lichess evals to find missed tactics.')}
+            </li>
+            <li>
+              {t('Taktíkur flokkast sjálfkrafa eftir þema (mát, bakhliðarmát, gaffall, óvarinn maður, binding/spjót, afhjúpuð árás o.fl.).', 'Puzzles are tagged by motif (checkmate, back-rank mate, fork, hanging piece, pin/skewer, discovered attack, and more).')}
+            </li>
+            <li>
+              {t('Taktík sem þú klikkar á kemur aftur eftir nokkrar þrautir þar til þú leysir hana án hjálpar — engin tímabið.', 'Missed tactics return after a few puzzles until you solve them cleanly — no clock timers.')}
             </li>
           </ul>
         </div>

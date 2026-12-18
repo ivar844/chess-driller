@@ -3,10 +3,6 @@ import { getOpeningFamily } from '../chessUtils';
 
 export type ReviewGrade = 'perfect' | 'good_alt' | 'hint' | 'wrong' | 'preview';
 
-const MINUTE_MS = 60 * 1000;
-const DAY_MINUTES = 24 * 60;
-const DAY_MS = DAY_MINUTES * MINUTE_MS;
-
 type ReviewTiming = Pick<Settings, 'reviewStartMinutes' | 'reviewMaxMinutes' | 'retryMinutes' | 'previewMinutes'>;
 
 export const DEFAULT_REVIEW_TIMING: ReviewTiming = {
@@ -16,23 +12,9 @@ export const DEFAULT_REVIEW_TIMING: ReviewTiming = {
   previewMinutes: 2,
 };
 
-function learningIntervalMinutes(reps: number, ease: number, timing: ReviewTiming): number {
-  const minutes = timing.reviewStartMinutes * Math.pow(1.7, reps - 1) * (ease / 2.5);
-  return Math.min(timing.reviewMaxMinutes, Math.max(1, Math.round(minutes)));
-}
-
-// Recalculate pending learning reviews from their last recall. Already-ready cards stay ready.
-export function updatePendingLearningReviews(progress: ProgressStore, settings: Settings, now = Date.now()): boolean {
-  let changed = false;
-  for (const [key, card] of Object.entries(progress)) {
-    if (!card.lastCorrect || card.reps < 1 || card.reps >= settings.masteryTarget || card.dueAt <= now) continue;
-    const minutes = learningIntervalMinutes(card.reps, card.ease, settings);
-    const dueAt = card.lastReviewedAt + minutes * MINUTE_MS;
-    if (dueAt === card.dueAt) continue;
-    progress[key] = { ...card, dueAt, intervalDays: minutes / DAY_MINUTES };
-    changed = true;
-  }
-  return changed;
+// Legacy no-op kept for storage.ts compatibility; reviews now rotate by repetition count instead of wall-clock timers.
+export function updatePendingLearningReviews(_progress: ProgressStore, _settings: Settings, _now = Date.now()): boolean {
+  return false;
 }
 
 export function progressKey(color: SideColor, posKey: string): string {
@@ -127,9 +109,12 @@ export function computeOpeningMastery(
       g.unseen += 1;
       g.due += 1;
     } else {
-      if (isCardMastered(p, masteryTarget)) g.mastered += 1;
-      else g.learning += 1;
-      if (p.dueAt <= now) g.due += 1;
+      const mastered = isCardMastered(p, masteryTarget);
+      if (mastered) g.mastered += 1;
+      else {
+        g.learning += 1;
+        g.due += 1;
+      }
       g.totalCorrect += p.totalCorrect ?? p.reps;
       g.totalWrong += p.totalWrong ?? p.lapses;
     }
@@ -164,10 +149,10 @@ export function updateCardProgress(
   posKey: string,
   grade: ReviewGrade,
   now = Date.now(),
-  masteryTarget = 5,
-  timing: ReviewTiming = DEFAULT_REVIEW_TIMING,
+  _masteryTarget = 5,
+  _timing: ReviewTiming = DEFAULT_REVIEW_TIMING,
 ): CardProgress {
-  if (existing && (grade === 'preview' || (grade === 'perfect' && existing.dueAt > now))) {
+  if (existing && grade === 'preview') {
     return existing;
   }
 
@@ -185,26 +170,25 @@ export function updateCardProgress(
     totalWrong: 0,
   };
 
-  let { reps, lapses, ease, intervalDays } = base;
+  let { reps, lapses, ease } = base;
   const totalCorrect = base.totalCorrect ?? base.reps;
   const totalWrong = base.totalWrong ?? base.lapses;
 
   if (grade === 'preview') {
-    return { ...base, dueAt: now + timing.previewMinutes * MINUTE_MS };
+    return { ...base, dueAt: now, lastReviewedAt: now };
   }
 
   if (grade === 'wrong') {
     reps = 0;
     lapses += 1;
     ease = Math.max(1.3, ease - 0.2);
-    intervalDays = 0;
     return {
       ...base,
       reps,
       lapses,
       ease: Number(ease.toFixed(2)),
-      intervalDays,
-      dueAt: now + timing.retryMinutes * MINUTE_MS,
+      intervalDays: 0,
+      dueAt: now,
       lastReviewedAt: now,
       lastCorrect: false,
       totalCorrect,
@@ -214,14 +198,13 @@ export function updateCardProgress(
 
   if (grade === 'hint' || grade === 'good_alt') {
     ease = Math.max(1.3, ease - 0.12);
-    intervalDays = 0;
     return {
       ...base,
       reps: 0,
       lapses,
       ease: Number(ease.toFixed(2)),
-      intervalDays,
-      dueAt: now + timing.retryMinutes * MINUTE_MS,
+      intervalDays: 0,
+      dueAt: now,
       lastReviewedAt: now,
       lastCorrect: false,
       totalCorrect,
@@ -229,25 +212,16 @@ export function updateCardProgress(
     };
   }
 
-  const target = Math.max(1, masteryTarget);
   reps += 1;
   ease = Math.min(3.0, Number((ease + 0.1).toFixed(2)));
-
-  if (reps < target) {
-    intervalDays = learningIntervalMinutes(reps, ease, timing) / DAY_MINUTES;
-  } else if (reps === target) {
-    intervalDays = 4 * learningIntervalMinutes(reps, ease, timing) / DAY_MINUTES;
-  } else {
-    intervalDays = Math.min(365, Math.max(intervalDays, 4 / DAY_MINUTES) * ease);
-  }
 
   return {
     ...base,
     reps,
     lapses,
     ease,
-    intervalDays,
-    dueAt: now + Math.round(intervalDays * DAY_MS),
+    intervalDays: reps,
+    dueAt: now,
     lastReviewedAt: now,
     lastCorrect: true,
     totalCorrect: totalCorrect + 1,

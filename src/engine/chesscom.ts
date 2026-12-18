@@ -9,7 +9,7 @@ import type {
 } from '../../shared/types';
 import { getTranslator } from '../i18n';
 
-const MAX_OPENING_PLIES = 28;
+const MAX_STORED_PLIES = 300;
 
 interface ChessComGame {
   url: string;
@@ -24,7 +24,8 @@ interface ChessComGame {
 function parsePgnMoves(pgn: string): string[] {
   const withoutHeaders = pgn.replace(/\[[^\]]*\]\s*/g, ' ');
   const withoutComments = withoutHeaders.replace(/\{[^}]*\}/g, ' ');
-  const withoutBlackNums = withoutComments.replace(/\d+\.\.\./g, ' ');
+  const withoutVariations = withoutComments.replace(/\([^)]*\)/g, ' ');
+  const withoutBlackNums = withoutVariations.replace(/\d+\.\.\./g, ' ');
   const tokens = withoutBlackNums
     .trim()
     .split(/\s+/)
@@ -32,9 +33,10 @@ function parsePgnMoves(pgn: string): string[] {
       (t) =>
         t.length > 0 &&
         !/^\d+\.$/.test(t) &&
+        !/^\$\d+$/.test(t) &&
         !['1-0', '0-1', '1/2-1/2', '*'].includes(t),
     );
-  return tokens.slice(0, MAX_OPENING_PLIES);
+  return tokens.slice(0, MAX_STORED_PLIES);
 }
 
 function parseOpeningHeader(pgn: string): { eco: string; openingName: string } {

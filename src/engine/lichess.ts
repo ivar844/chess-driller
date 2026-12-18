@@ -1,4 +1,5 @@
 import type {
+  GamePlyEval,
   GameResult,
   GamesCache,
   PlayerProfileSummary,
@@ -9,8 +10,14 @@ import type {
 } from '../../shared/types';
 import { getTranslator } from '../i18n';
 
-const MAX_OPENING_PLIES = 28;
+const MAX_STORED_PLIES = 300;
 const MAX_LICHESS_GAMES = 1500;
+
+interface LichessAnalysisEntry {
+  eval?: number;
+  mate?: number;
+  best?: string;
+}
 
 interface LichessGameJson {
   id: string;
@@ -21,6 +28,7 @@ interface LichessGameJson {
   lastMoveAt?: number;
   winner?: 'white' | 'black';
   moves?: string;
+  analysis?: LichessAnalysisEntry[];
   opening?: { eco?: string; name?: string };
   players?: {
     white?: { user?: { id?: string; name?: string }; rating?: number };
@@ -113,7 +121,7 @@ export async function syncLichessGames(
     opening: 'true',
     moves: 'true',
     clocks: 'false',
-    evals: 'false',
+    evals: 'true',
     pgnInJson: 'false',
     max: String(MAX_LICHESS_GAMES),
   });
@@ -162,8 +170,20 @@ export async function syncLichessGames(
     const isBlack = blackId === lowerUser;
     if (!isWhite && !isBlack) return;
 
-    const moves = g.moves.trim().split(/\s+/).filter(Boolean).slice(0, MAX_OPENING_PLIES);
+    const moves = g.moves.trim().split(/\s+/).filter(Boolean).slice(0, MAX_STORED_PLIES);
     if (moves.length < 2) return;
+
+    let evals: Array<GamePlyEval | null> | undefined;
+    if (Array.isArray(g.analysis) && g.analysis.length > 0) {
+      evals = g.analysis.slice(0, moves.length).map((entry) => {
+        if (!entry || (entry.eval === undefined && entry.mate === undefined)) return null;
+        return {
+          cp: entry.eval,
+          mate: entry.mate,
+          bestUci: entry.best,
+        };
+      });
+    }
 
     const color: SideColor = isWhite ? 'w' : 'b';
     let result: GameResult = 'D';
@@ -186,6 +206,7 @@ export async function syncLichessGames(
       eco: g.opening?.eco ?? '?',
       openingName: g.opening?.name ?? 'Óþekkt byrjun',
       moves,
+      evals,
     });
   };
 

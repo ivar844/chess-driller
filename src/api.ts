@@ -13,6 +13,10 @@ import type {
   RepertoireStore,
   Settings,
   SideColor,
+  StoredGame,
+  TacticProgress,
+  TacticProgressStore,
+  TacticsStore,
 } from '../shared/types';
 import {
   createBackupPayload,
@@ -20,11 +24,15 @@ import {
   loadProgress,
   loadRepertoire,
   loadSettings,
+  loadTacticProgress,
+  loadTacticsStore,
   restoreBackupPayload,
   saveGamesCache,
   saveProgress,
   saveRepertoire,
   saveSettings,
+  saveTacticProgress,
+  saveTacticsStore,
   type BackupPayload,
 } from './engine/storage';
 import { syncAllGames } from './engine/sync';
@@ -46,6 +54,7 @@ import {
 } from './engine/analysis';
 import { applyCatalogStarterLines, OPENINGS_CATALOG } from './engine/openingsCatalog';
 import { progressKey, updateCardProgress, type ReviewGrade } from './engine/sm2';
+import { updateTacticProgress } from './engine/tactics';
 import { getTranslator } from './i18n';
 
 let gamesCacheMem: GamesCache | null = null;
@@ -348,5 +357,63 @@ export const api = {
 
   importBackup(payload: BackupPayload): void {
     restoreBackupPayload(payload);
+  },
+
+  async getCachedGames(): Promise<StoredGame[]> {
+    const { cache } = await ensureIndex();
+    return cache.games;
+  },
+
+  async getTacticsStore(): Promise<TacticsStore> {
+    return loadTacticsStore();
+  },
+
+  async saveTacticsStore(store: TacticsStore): Promise<void> {
+    await saveTacticsStore(store);
+  },
+
+  async clearTacticsStore(): Promise<TacticsStore> {
+    const empty: TacticsStore = { puzzles: [], scannedGameIds: [], lastScannedAt: null };
+    await saveTacticsStore(empty);
+    return empty;
+  },
+
+  async deleteTacticPuzzle(puzzleId: string): Promise<TacticsStore> {
+    const store = await loadTacticsStore();
+    const updated: TacticsStore = {
+      ...store,
+      puzzles: store.puzzles.filter((p) => p.id !== puzzleId),
+    };
+    await saveTacticsStore(updated);
+    return updated;
+  },
+
+  async getTacticProgress(): Promise<TacticProgressStore> {
+    return loadTacticProgress();
+  },
+
+  recordTacticReviewSync(
+    puzzleId: string,
+    color: SideColor,
+    grade: ReviewGrade,
+  ): { card: TacticProgress; progress: TacticProgressStore } {
+    const settings = loadSettings();
+    const progress = loadTacticProgress();
+    const updated = updateTacticProgress(
+      progress[puzzleId],
+      puzzleId,
+      color,
+      grade,
+      Date.now(),
+      settings,
+    );
+    progress[puzzleId] = updated;
+    saveTacticProgress(progress);
+    return { card: updated, progress };
+  },
+
+  async resetTacticProgress(): Promise<TacticProgressStore> {
+    saveTacticProgress({});
+    return {};
   },
 };
