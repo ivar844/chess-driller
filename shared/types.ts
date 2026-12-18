@@ -1,0 +1,214 @@
+export type SideColor = 'w' | 'b';
+export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily' | 'classical';
+export type GameResult = 'W' | 'D' | 'L';
+export type GameSource = 'chesscom' | 'lichess';
+
+export interface Settings {
+  username: string; // Chess.com username (optional if lichessUsername is set)
+  lichessUsername: string; // Lichess username (optional if username is set)
+  timeClasses: TimeClass[];
+  monthsToFetch: number; // 0 = all available archives
+  lichessToken: string;
+  lichessRatings: number[]; // e.g. [1200, 1400, 1600]
+  drillStartFromMoveOne: boolean;
+  defaultBuildStyle: 'human' | 'engine' | 'played';
+}
+
+export interface StoredGame {
+  id: string;
+  source?: GameSource;
+  url: string;
+  endTime: number;
+  timeClass: TimeClass;
+  color: SideColor;
+  result: GameResult;
+  myRating: number;
+  oppRating: number;
+  eco: string;
+  openingName: string;
+  moves: string[]; // SAN array (opening moves up to 28 plies)
+}
+
+export interface PlayerProfileSummary {
+  username: string;
+  lichessUsername?: string;
+  sources?: GameSource[];
+  rapidRating?: number;
+  rapidRecord?: { win: number; loss: number; draw: number };
+  blitzRating?: number;
+  blitzRecord?: { win: number; loss: number; draw: number };
+  bulletRating?: number;
+  dailyRating?: number;
+  classicalRating?: number;
+  lastSyncedAt: number | null;
+  totalGamesCached: number;
+}
+
+export interface GamesCache {
+  profile: PlayerProfileSummary;
+  games: StoredGame[];
+}
+
+export interface MoveStat {
+  san: string;
+  uci: string;
+  games: number;
+  W: number;
+  D: number;
+  L: number;
+  scorePct: number;
+  nextPosKey: string;
+  avgOppRating: number;
+}
+
+export interface PositionStats {
+  posKey: string;
+  fen: string;
+  total: number;
+  W: number;
+  D: number;
+  L: number;
+  scorePct: number;
+  openingName: string;
+  sampleLine: string[];
+  moves: MoveStat[];
+}
+
+export interface OpeningSummary {
+  eco: string;
+  name: string;
+  color: SideColor;
+  games: number;
+  W: number;
+  D: number;
+  L: number;
+  scorePct: number;
+  sampleLine: string[];
+}
+
+export interface LeakItem {
+  posKey: string;
+  fen: string;
+  color: SideColor;
+  line: string[];
+  openingName: string;
+  games: number;
+  W: number;
+  D: number;
+  L: number;
+  scorePct: number;
+  topPlayedMove?: string;
+  inRepertoire: boolean;
+  repertoireMove?: string;
+  impactScore: number;
+}
+
+export interface RepertoireEntry {
+  posKey: string;
+  fen: string;
+  color: SideColor;
+  moveSan: string;
+  moveUci: string;
+  altMoves?: string[];
+  line: string[];
+  openingName: string;
+  note: string;
+  source: 'human' | 'engine' | 'played' | 'manual' | 'pgn';
+  evalCp?: number;
+  weight: number; // frequency weight (games encountered)
+  addedAt: number;
+}
+
+export interface RepertoireStore {
+  white: Record<string, RepertoireEntry>;
+  black: Record<string, RepertoireEntry>;
+}
+
+export interface CardProgress {
+  posKey: string;
+  color: SideColor;
+  reps: number;
+  lapses: number;
+  ease: number; // SM-2 ease factor, default 2.5
+  intervalDays: number;
+  dueAt: number; // epoch ms
+  lastReviewedAt: number;
+  lastCorrect: boolean;
+}
+
+export type ProgressStore = Record<string, CardProgress>; // key = `${color}:${posKey}`
+
+export interface EngineCandidate {
+  san: string;
+  uci: string;
+  pvSan: string[];
+  cp?: number; // from side-to-move POV
+  mate?: number; // from side-to-move POV
+  evalText: string;
+  isBest: boolean;
+  isHumanPick: boolean;
+  humanReason?: string;
+  myGames?: number;
+  myScorePct?: number;
+  lichessGames?: number;
+  lichessScorePct?: number;
+}
+
+export interface PositionAnalysis {
+  posKey: string;
+  fen: string;
+  turn: SideColor;
+  depth?: number;
+  cloudEvalAvailable: boolean;
+  candidates: EngineCandidate[];
+  lichessMoves: Array<{
+    san: string;
+    uci: string;
+    games: number;
+    whitePct: number;
+    drawPct: number;
+    blackPct: number;
+    scoreForTurnPct: number;
+  }>;
+  lichessStatus: 'ok' | 'no-token' | 'error';
+}
+
+export interface DashboardData {
+  profile: PlayerProfileSummary;
+  counts: {
+    rapid: number;
+    blitz: number;
+    bullet: number;
+    daily: number;
+    classical: number;
+    white: number;
+    black: number;
+  };
+  repertoireCounts: {
+    whiteTotal: number;
+    whiteDue: number;
+    whiteMastered: number;
+    blackTotal: number;
+    blackDue: number;
+    blackMastered: number;
+  };
+  whiteOpenings: OpeningSummary[];
+  blackOpenings: OpeningSummary[];
+  leaks: LeakItem[];
+}
+
+export interface AutoBuildRequest {
+  color: SideColor;
+  style: 'human' | 'engine' | 'played';
+  minGames: number;
+  maxPly: number;
+  overwriteExisting: boolean;
+  startLine?: string[];
+}
+
+export interface AutoBuildResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  totalInRepertoire: number;
+}

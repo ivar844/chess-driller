@@ -1,0 +1,246 @@
+import { Chess } from 'chess.js';
+import type {
+  AutoBuildRequest,
+  AutoBuildResult,
+  CardProgress,
+  DashboardData,
+  GamesCache,
+  PositionAnalysis,
+  PositionStats,
+  ProgressStore,
+  RepertoireEntry,
+  RepertoireStore,
+  Settings,
+  SideColor,
+} from '../shared/types';
+import {
+  createBackupPayload,
+  loadGamesCache,
+  loadProgress,
+  loadRepertoire,
+  loadSettings,
+  restoreBackupPayload,
+  saveGamesCache,
+  saveProgress,
+  saveRepertoire,
+  saveSettings,
+  type BackupPayload,
+} from './engine/storage';
+import { syncAllGames } from './engine/sync';
+import {
+  buildDashboardData,
+  buildGameTreeIndex,
+  getPositionStats,
+  toPosKey,
+  type GameTreeIndex,
+} from './engine/tree';
+import {
+  analyzePosition,
+  autoBuildRepertoire,
+  exportRepertoireToPgn,
+  importPgnToRepertoire,
+} from './engine/analysis';
+import { progressKey, updateCardProgress, type ReviewGrade } from './engine/sm2';
+
+let gamesCacheMem: GamesCache | null = null;
+let gameIndexMem: GameTreeIndex | null = null;
+
+async function ensureIndex(): Promise<{ cache: GamesCache; index: GameTreeIndex }> {
+  if (!gamesCacheMem) {
+    gamesCacheMem = await loadGamesCache();
+  }
+  if (!gameIndexMem) {
+    gameIndexMem = buildGameTreeIndex(gamesCacheMem);
+  }
+  return { cache: gamesCacheMem, index: gameIndexMem };
+}
+
+export const api = {
+  async getSettings(): Promise<Settings> {
+    return loadSettings();
+  },
+
+  async saveSettings(patch: Partial<Settings>): Promise<Settings> {
+    const updated: Settings = { ...loadSettings(), ...patch };
+    saveSettings(updated);
+    return updated;
+  },
+
+  async syncGames(onProgress?: (status: string) => void): Promise<DashboardData> {
+    const settings = loadSettings();
+    const fresh = await syncAllGames(settings, onProgress);
+    gamesCacheMem = fresh;
+    await saveGamesCache(fresh);
+    gameIndexMem = buildGameTreeIndex(fresh);
+
+    const repertoire = loadRepertoire();
+    const progress = loadProgress();
+    return buildDashboardData(fresh, gameIndexMem, repertoire, progress);
+  },
+
+  async getDashboard(): Promise<DashboardData> {
+    const { cache, index } = await ensureIndex();
+    const repertoire = loadRepertoire();
+    const progress = loadProgress();
+    return buildDashboardData(cache, index, repertoire, progress);
+  },
+
+  async getPositionStats(
+    color: SideColor,
+    fen: string,
+  ): Promise<{ posKey: string; fen: string; stats: PositionStats | null }> {
+    const { index } = await ensureIndex();
+    const posKey = toPosKey(fen);
+    const stats = getPositionStats(index, color, posKey);
+    return { posKey, fen, stats };
+  },
+
+  async analyzePosition(
+    color: SideColor,
+    fen: string,
+    ply: number,
+  ): Promise<PositionAnalysis> {
+    const { index } = await ensureIndex();
+    const settings = loadSettings();
+    return analyzePosition(fen, color, index, settings, ply);
+  },
+
+  async getRepertoire(): Promise<RepertoireStore> {
+    return loadRepertoire();
+  },
+
+  async saveRepertoireEntry(payload: {
+    color: SideColor;
+    fen: string;
+    moveSan: string;
+    line: string[];
+    note?: string;
+    source?: RepertoireEntry['source'];
+    evalCp?: number;
+    altMoves?: string[];
+  }): Promise<{ entry: RepertoireEntry; repertoire: RepertoireStore }> {
+    const { index } = await ensureIndex();
+    const chess = new Chess(payload.fen);
+    const played = chess.move(payload.moveSan);
+    if (!played) {
+      throw new Error(`Ólöglegur leikur: ${payload.moveSan}`);
+    }
+
+    const posKey = toPosKey(payload.fen);
+    const stats = getPositionStats(index, payload.color, posKey);
+    const repertoire = loadRepertoire();
+    const map = payload.color === 'w' ? repertoire.white : repertoire.black;
+
+    const entry: RepertoireEntry = {
+      posKey,
+      fen: payload.fen,
+      color: payload.color,
+      moveSan: played.san,
+      moveUci: `${played.from}${played.to}${played.promotion ?? ''}`,
+      altMoves: payload.altMoves,
+      line: Array.isArray(payload.line) ? payload.line : stats?.sampleLine ?? [],
+      openingName: stats?.openingName ?? 'Byrjun',
+      note: payload.note ?? '',
+      source: payload.source ?? 'manual',
+      evalCp: payload.evalCp,
+      weight: Math.max(1, stats?.total ?? 1),
+      addedAt: Date.now(),
+    };
+
+    map[posKey] = entry;
+    saveRepertoire(repertoire);
+    return { entry, repertoire };
+  },
+
+  async deleteRepertoireEntry(
+    color: SideColor,
+    posKey: string,
+  ): Promise<{ ok: boolean; repertoire: RepertoireStore }> {
+    const repertoire = loadRepertoire();
+    const map = color === 'w' ? repertoire.white : repertoire.black;
+    delete map[posKey];
+    saveRepertoire(repertoire);
+    return { ok: true, repertoire };
+  },
+
+  async clearRepertoire(
+    color: SideColor | 'all',
+  ): Promise<{ ok: boolean; repertoire: RepertoireStore }> {
+    const repertoire = loadRepertoire();
+    if (color === 'w') repertoire.white = {};
+    else if (color === 'b') repertoire.black = {};
+    else {
+      repertoire.white = {};
+      repertoire.black = {};
+    }
+    saveRepertoire(repertoire);
+    return { ok: true, repertoire };
+  },
+
+  async autoBuildRepertoire(
+    req: AutoBuildRequest,
+    onProgress?: (status: string) => void,
+  ): Promise<{ result: AutoBuildResult; repertoire: RepertoireStore }> {
+    const { index } = await ensureIndex();
+    const settings = loadSettings();
+    const repertoire = loadRepertoire();
+    const result = await autoBuildRepertoire(req, index, repertoire, settings, onProgress);
+    saveRepertoire(repertoire);
+    return { result, repertoire };
+  },
+
+  async importPgn(
+    color: SideColor,
+    pgn: string,
+  ): Promise<{ result: { imported: number }; repertoire: RepertoireStore }> {
+    const { index } = await ensureIndex();
+    const repertoire = loadRepertoire();
+    const result = importPgnToRepertoire(pgn, color, repertoire, index);
+    saveRepertoire(repertoire);
+    return { result, repertoire };
+  },
+
+  async exportPgn(color: SideColor): Promise<{ pgn: string }> {
+    const repertoire = loadRepertoire();
+    return { pgn: exportRepertoireToPgn(color, repertoire) };
+  },
+
+  async getProgress(): Promise<ProgressStore> {
+    return loadProgress();
+  },
+
+  async recordReview(
+    color: SideColor,
+    posKey: string,
+    grade: ReviewGrade,
+  ): Promise<{ card: CardProgress; progress: ProgressStore }> {
+    const progress = loadProgress();
+    const key = progressKey(color, posKey);
+    progress[key] = updateCardProgress(progress[key], color, posKey, grade);
+    saveProgress(progress);
+    return { card: progress[key], progress };
+  },
+
+  async resetProgress(
+    color: SideColor | 'all',
+  ): Promise<{ ok: boolean; progress: ProgressStore }> {
+    const progress = loadProgress();
+    if (color === 'w' || color === 'b') {
+      for (const key of Object.keys(progress)) {
+        if (key.startsWith(`${color}:`)) delete progress[key];
+      }
+      saveProgress(progress);
+    } else {
+      saveProgress({});
+    }
+    return { ok: true, progress: loadProgress() };
+  },
+
+  exportBackup(): BackupPayload {
+    return createBackupPayload();
+  },
+
+  importBackup(payload: BackupPayload): void {
+    restoreBackupPayload(payload);
+  },
+};
