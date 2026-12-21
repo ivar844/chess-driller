@@ -134,6 +134,26 @@ export interface LeakItem {
   impactScore: number;
 }
 
+export interface EvalLeak {
+  id: string;
+  color: SideColor;
+  posKey: string;
+  fen: string;
+  line: string[]; // moves before the position
+  playedSan: string;
+  bestSan: string;
+  bestUci: string;
+  bestLineSan: string[]; // engine line starting with bestSan
+  bestEvalCp: number; // from the player's point of view
+  games: number;
+  W: number;
+  D: number;
+  L: number;
+  scorePct: number;
+  lossCp: number;
+  impact: number; // games * lossCp
+}
+
 export interface RepertoireEntry {
   posKey: string;
   fen: string;
@@ -303,6 +323,8 @@ export interface DrillFocusRequest {
   posKeys: string[];
   label: Record<Language, string>;
   playedMoveByPosKey?: Record<string, string>;
+  playedLossCpByPosKey?: Record<string, number>; // centipawns lost by the move played in the game
+  continuationByPosKey?: Record<string, string[]>; // best line in SAN, starting with the player's move
 }
 
 export type TacticMotif =

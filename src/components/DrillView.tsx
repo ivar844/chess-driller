@@ -174,6 +174,7 @@ export function DrillView({
   const progressRef = useRef<ProgressStore>(progress);
   progressRef.current = progress;
   const timerRef = useRef<number | null>(null);
+  const continuationRef = useRef<{ moves: string[]; idx: number } | null>(null);
 
   useEffect(() => {
     setColor(initialColor);
@@ -316,6 +317,7 @@ export function DrillView({
   const loadCard = useCallback(
     (card: RepertoireEntry, practice: boolean, chainedFromChess?: Chess, forceTestFromMemory = false) => {
       clearTimer();
+      continuationRef.current = null;
       setCurrentCard(card);
       attemptRef.current = 'perfect';
       shownKeysRef.current.add(card.posKey);
@@ -349,14 +351,16 @@ export function DrillView({
         ? bilingual(`Andstæðingur lék ${oppMove}${oppShare}`, `Opponent played ${oppMove}${oppShare}`)
         : bilingual('Þinn upphafsleikur', 'Your first move');
       const playedInGame = focusRequest?.playedMoveByPosKey?.[card.posKey];
+      const playedLossCp = focusRequest?.playedLossCpByPosKey?.[card.posKey];
+      const lossText = playedLossCp !== undefined ? ` (−${(playedLossCp / 100).toFixed(2)})` : '';
       const basePositionInfo = bilingual(
         `${openingLabel(card.openingName, 'is')} · ${formatOppFrequency(card, getTranslator('is'))}`,
         `${openingLabel(card.openingName, 'en')} · ${formatOppFrequency(card, getTranslator('en'))}`,
       );
       const positionInfo = playedInGame
         ? bilingual(
-            `Í nýlegri skák lékst þú ${playedInGame} · ${basePositionInfo.is}`,
-            `In a recent game you played ${playedInGame} · ${basePositionInfo.en}`,
+            `Í nýlegri skák lékst þú ${playedInGame}${lossText} · ${basePositionInfo.is}`,
+            `In a recent game you played ${playedInGame}${lossText} · ${basePositionInfo.en}`,
           )
         : basePositionInfo;
 
@@ -639,6 +643,88 @@ export function DrillView({
     });
   };
 
+  const finishContinuation = () => {
+    continuationRef.current = null;
+    setWaitingUser(false);
+    const willFinishFocused = isFocusedDrill && shownKeysRef.current.size >= effectiveSessionSize;
+    const nextDelay = willFinishFocused ? Math.max(timing.newCardDelayMs, 650) : timing.newCardDelayMs;
+    timerRef.current = window.setTimeout(() => pickNextCard(freePractice), nextDelay);
+  };
+
+  const playContinuationReply = (chess: Chess) => {
+    const reply = () => {
+      const cont = continuationRef.current;
+      if (!cont) return;
+      try {
+        const mv = chess.move(cont.moves[cont.idx]);
+        setFen(chess.fen());
+        if (mv) {
+          setLastMove([mv.from as Key, mv.to as Key]);
+          playTone('move', muted);
+        }
+      } catch {
+        finishContinuation();
+        return;
+      }
+      cont.idx += 1;
+      setShapes([]);
+      setWaitingUser(true);
+      setFeedback({
+        kind: 'info',
+        title: bilingual('Haltu áfram — hvert er næsti leikur?', 'Keep going — what is the next move?'),
+        detail: bilingual(
+          'Þú ert í bestu línu Stockfish. Finndu næsta leik.',
+          'You are in the engine’s best line. Find the next move.',
+        ),
+      });
+    };
+
+    setWaitingUser(false);
+    if (timing.chainDelayMs === 0) {
+      reply();
+    } else {
+      timerRef.current = window.setTimeout(reply, Math.max(timing.chainDelayMs, 350));
+    }
+  };
+
+  const handleContinuationMove = (chess: Chess, played: { san: string }, from: Key, to: Key) => {
+    const cont = continuationRef.current;
+    if (!cont) return;
+    const expected = cont.moves[cont.idx];
+
+    if (played.san !== expected) {
+      playTone('wrong', muted);
+      setShapes([{ orig: from, dest: to, brush: 'red' }]);
+      setFeedback({
+        kind: 'err',
+        title: bilingual(`Ekki alveg (${played.san})`, `Not quite (${played.san})`),
+        detail: bilingual(
+          'Reyndu aftur, eða smelltu á „Vísbending“ / „Sýna svar“.',
+          'Try again, or choose “Hint” or “Show answer”.',
+        ),
+      });
+      return;
+    }
+
+    playTone('correct', muted);
+    setFen(chess.fen());
+    setLastMove([from, to]);
+    setShapes([{ orig: from, dest: to, brush: 'green' }]);
+    cont.idx += 1;
+
+    if (cont.idx >= cont.moves.length) {
+      setFeedback({
+        kind: 'ok',
+        title: bilingual(`Rétt! ${played.san} — línunni lokið`, `Correct! ${played.san} — line complete`),
+      });
+      finishContinuation();
+      return;
+    }
+
+    setFeedback({ kind: 'ok', title: bilingual(`Rétt! ${played.san}`, `Correct! ${played.san}`) });
+    playContinuationReply(chess);
+  };
+
   const handleUserMove = (from: Key, to: Key) => {
     if (!currentCard || !waitingUser) return;
 
@@ -650,6 +736,11 @@ export function DrillView({
       return;
     }
     if (!played) return;
+
+    if (continuationRef.current) {
+      handleContinuationMove(chess, played, from, to);
+      return;
+    }
 
     // Handle intermediate moves in "fromMoveOne" mode
     if (fromMoveOne && stepIndex < currentCard.line.length) {
@@ -755,6 +846,15 @@ export function DrillView({
         detail,
       });
 
+      const continuation = isFocusedDrill
+        ? focusRequest?.continuationByPosKey?.[currentCard.posKey]
+        : undefined;
+      if (continuation && continuation.length >= 3 && continuation[0] === currentCard.moveSan) {
+        continuationRef.current = { moves: continuation, idx: 1 };
+        playContinuationReply(chess);
+        return;
+      }
+
       const followUp = !fromMoveOne && !isFocusedDrill && shownKeysRef.current.size < effectiveSessionSize ? findFollowUpCard(currentCard) : null;
       if (followUp) {
         loadCard(followUp, freePractice, chess);
@@ -771,14 +871,18 @@ export function DrillView({
 
   const showAssistance = (reveal: boolean) => {
     if (!currentCard || !waitingUser || isLearnPreview) return;
-    if (attemptRef.current === 'perfect') {
+    const cont = continuationRef.current;
+    if (!cont && attemptRef.current === 'perfect') {
       attemptRef.current = 'hint';
       if (!freePractice) recordReview(currentCard, 'hint');
     }
 
-    const expected = fromMoveOne && stepIndex < currentCard.line.length
-      ? currentCard.line[stepIndex]
-      : currentCard.moveSan;
+    let expected = currentCard.moveSan;
+    if (cont) {
+      expected = cont.moves[cont.idx];
+    } else if (fromMoveOne && stepIndex < currentCard.line.length) {
+      expected = currentCard.line[stepIndex];
+    }
     const move = new Chess(fen).move(expected);
     const orig = move.from as Key;
     setShapes(reveal ? [{ orig, dest: move.to as Key, brush: 'green' }] : [{ orig, brush: 'yellow' }]);

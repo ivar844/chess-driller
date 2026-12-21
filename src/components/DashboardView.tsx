@@ -22,6 +22,7 @@ import { formatLine, formatTimeAgo, getOpeningFamily } from '../chessUtils';
 import { computeOpeningMastery } from '../engine/sm2';
 import { openingLabel, useLanguage, useText } from '../i18n';
 import { OpeningCatalogPanel } from './OpeningCatalogPanel';
+import { EvalLeaksPanel } from './EvalLeaksPanel';
 import { RecentDeviationsPanel } from './RecentDeviationsPanel';
 
 interface DashboardViewProps {
@@ -413,6 +414,16 @@ export function DashboardView({
         repertoire={repertoire}
         onDrillFocus={onDrillFocus}
         onOpenInExplorer={onOpenInExplorer}
+      />
+
+      {/* Eval-based opening leaks */}
+      <EvalLeaksPanel
+        totalGamesCached={profile.totalGamesCached}
+        repertoire={repertoire}
+        onDrillFocus={onDrillFocus}
+        onRepertoireUpdated={onRepertoireUpdated}
+        onNotify={onNotify}
+        settings={settings}
       />
 
       {/* Biggest leaks from real games */}

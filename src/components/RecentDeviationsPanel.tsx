@@ -16,6 +16,7 @@ import type {
 } from '../../shared/types';
 import { api } from '../api';
 import { formatLine, formatTimeAgo } from '../chessUtils';
+import { analyzeDeviation } from '../engine/evalLeaks';
 import { openingLabel, useLanguage, useText } from '../i18n';
 
 type DeviationFilter = 'deviations' | 'novelties' | 'all';
@@ -118,8 +119,27 @@ export function RecentDeviationsPanel({
     return { w: collect('w'), b: collect('b') };
   }, [report]);
 
-  const drillSingleDeviation = (item: GameDeviation) => {
-    if (!item.posKey) return;
+  const [busyDrill, setBusyDrill] = useState(false);
+
+  const buildFocus = async (
+    items: GameDeviation[],
+  ): Promise<Pick<DrillFocusRequest, 'playedLossCpByPosKey' | 'continuationByPosKey'>> => {
+    const playedLossCpByPosKey: Record<string, number> = {};
+    const continuationByPosKey: Record<string, string[]> = {};
+    for (const item of items) {
+      if (!item.posKey || !item.fen || !item.playedSan || !item.expectedSan) continue;
+      const res = await analyzeDeviation(item.fen, item.playedSan, item.expectedSan);
+      if (!res) continue;
+      playedLossCpByPosKey[item.posKey] = res.lossCp;
+      if (res.continuation) continuationByPosKey[item.posKey] = res.continuation;
+    }
+    return { playedLossCpByPosKey, continuationByPosKey };
+  };
+
+  const drillSingleDeviation = async (item: GameDeviation) => {
+    if (!item.posKey || busyDrill) return;
+    setBusyDrill(true);
+    const extra = await buildFocus([item]).finally(() => setBusyDrill(false));
     const moveText = item.moveNumber
       ? `${item.moveNumber}.${item.color === 'b' ? '..' : ''}`
       : '';
@@ -132,12 +152,22 @@ export function RecentDeviationsPanel({
         en: `From game: ${moveText ? `move ${item.moveNumber}` : 'position'}${playedSuffix}`,
       },
       playedMoveByPosKey: item.playedSan ? { [item.posKey]: item.playedSan } : undefined,
+      ...extra,
     });
   };
 
-  const drillAllDeviationsForColor = (color: SideColor) => {
+  const drillAllDeviationsForColor = async (color: SideColor) => {
     const bundle = uniqueDeviationsByColor[color];
-    if (bundle.posKeys.length === 0) return;
+    if (bundle.posKeys.length === 0 || busyDrill) return;
+    setBusyDrill(true);
+    const seen = new Set<string>();
+    const items = (report?.items ?? []).filter((item) => {
+      if (item.kind !== 'player_deviation' || item.color !== color || !item.posKey) return false;
+      if (seen.has(item.posKey)) return false;
+      seen.add(item.posKey);
+      return true;
+    });
+    const extra = await buildFocus(items).finally(() => setBusyDrill(false));
     onDrillFocus({
       color,
       posKeys: bundle.posKeys,
@@ -146,6 +176,7 @@ export function RecentDeviationsPanel({
         en: `Recent game deviations (${color === 'w' ? 'White' : 'Black'})`,
       },
       playedMoveByPosKey: bundle.playedMoveByPosKey,
+      ...extra,
     });
   };
 

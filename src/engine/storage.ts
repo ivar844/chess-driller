@@ -1,4 +1,5 @@
 import type {
+  EvalLeak,
   GamesCache,
   ProgressStore,
   RepertoireStore,
@@ -361,6 +362,22 @@ export function loadProgress(): ProgressStore {
 
 export function saveProgress(progress: ProgressStore): void {
   lsSet(profileLsKey('progress'), progress);
+}
+
+export interface SavedEvalLeaks {
+  analysedAt: number;
+  gamesAnalysed: number;
+  candidates?: number;
+  unavailable: number;
+  leaks: EvalLeak[];
+}
+
+export function loadEvalLeaks(): SavedEvalLeaks | null {
+  return lsGet<SavedEvalLeaks | null>(profileLsKey('evalLeaks'), null);
+}
+
+export function saveEvalLeaks(data: SavedEvalLeaks): void {
+  lsSet(profileLsKey('evalLeaks'), data);
 }
 
 export async function loadGamesCache(): Promise<GamesCache> {
