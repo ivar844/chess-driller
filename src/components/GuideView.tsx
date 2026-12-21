@@ -231,15 +231,15 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             <li>
               <strong>{t('Tegundir og þemu:', 'Types and motifs:')}</strong>{' '}
               {t(
-                'Greinir á milli misstra tækifæra og varnartaktíka og merkir þemu sjálfkrafa (mát, bakhliðarmát, gaffall, óvarinn maður, binding/spjót, afhjúpuð árás, uppgerð o.fl.). Síaðu eftir stöðu (Óleystar / Með villu / Allar), tegund eða þema og veldu hvort þema sjáist fyrirfram.',
-                'Separates missed wins from defensive tactics and tags motifs automatically (checkmate, back-rank mate, fork, hanging piece, pin/skewer, discovered attack, promotion and more). Filter by status (Unsolved / Missed / All), type or motif, and optionally show the motif hint upfront.',
+                'Greinir á milli misstra tækifæra og varnartaktíka og merkir þemu sjálfkrafa (mát, bakhliðarmát, gaffall, óvarinn maður, binding/spjót, afhjúpuð árás, uppgerð o.fl.). Síaðu eftir stöðu (Óskoðaðar / Með villu / Allar), tegund eða þema og veldu hvort þema sjáist fyrirfram.',
+                'Separates missed wins from defensive tactics and tags motifs automatically (checkmate, back-rank mate, fork, hanging piece, pin/skewer, discovered attack, promotion and more). Filter by status (Unseen / Missed / All), type or motif, and optionally show the motif hint upfront.',
               )}
             </li>
             <li>
-              <strong>{t('Fjöl-leikja þrautir án tímabiða:', 'Multi-move puzzles without timers:')}</strong>{' '}
+              <strong>{t('Ein umferð og „Spila lengra“:', 'One-pass drilling & “Play on”:')}</strong>{' '}
               {t(
-                'Andstæðingur svarar sjálfkrafa í lengri taktíkum. Þraut sem þú klikkar á eða notar hjálp við kemur aftur eftir 2 þrautir þar til hún leysist án hjálpar. Eftir lausn sérðu leikinn þinn úr skákinni, bestu línu og tengil á upprunalegu skákina.',
-                'Opponent replies play automatically in multi-move tactics. Missed or assisted puzzles return after 2 puzzles until solved cleanly. Once solved, you see what you played in the game, the best line and a link to the original game.',
+                'Hver taktík úr þínum skákum birtist aðeins einu sinni — engin óþarfa endurtekning. Eftir að þraut lýkur getur þú smellt á „Spila lengra“ til að halda áfram á móti Stockfish (eða fyrir báðar hliðar) og sjá af hverju leikurinn var sterkur í leik 2–3.',
+                'Each tactic from your games is shown once — no unnecessary repeats. Once solved, click “Play on” to continue against Stockfish (or play both sides) and see why the move worked on moves 2–3.',
               )}
             </li>
           </ul>
@@ -386,8 +386,8 @@ export function GuideView({ isConfigured, onNavigate, onBackToWelcome }: GuideVi
             </h4>
             <p className="muted" style={{ margin: 0 }}>
               {t(
-                'Engar tímabiðir eru — æfingin keyrir á endurtekningum. Aðeins rétt svar í fyrstu tilraun án hjálpar telur til kunnáttu (sjálfgefið 5× í röð, stillanlegt í Stillingum). Villa eða hjálp núllstillir röðina og skilar stöðunni aftur eftir 3 stöður (2 þrautir í Taktík). Ný staða sýnd með ör kemur aftur úr minni eftir 2 stöður.',
-                'There are no clock timers — reviews run on repetitions. Only a clean first try without help counts toward mastery (default 5× in a row, configurable in Settings). A mistake or hint resets the streak and returns the position after 3 positions (2 puzzles in Tactics). New positions previewed with an arrow return from memory after 2 positions.',
+                'Engar tímabiðir eru — byrjanaæfingin keyrir á endurtekningum. Aðeins rétt svar í fyrstu tilraun án hjálpar telur til kunnáttu (sjálfgefið 5× í röð, stillanlegt í Stillingum). Villa eða hjálp núllstillir röðina og skilar stöðunni aftur eftir 3 stöður. Ný staða sýnd með ör kemur aftur úr minni eftir 2 stöður. Í Taktík birtist hver þraut hins vegar aðeins einu sinni.',
+                'There are no clock timers — opening drills run on repetitions. Only a clean first try without help counts toward mastery (default 5× in a row, configurable in Settings). A mistake or hint resets the streak and returns the position after 3 positions. New positions previewed with an arrow return from memory after 2 positions. In Tactics, each puzzle is shown once.',
               )}
             </p>
           </div>

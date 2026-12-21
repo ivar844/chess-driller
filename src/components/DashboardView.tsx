@@ -314,8 +314,8 @@ export function DashboardView({
               <div className="muted" style={{ fontSize: '0.84rem', marginTop: 2 }}>
                 {tacticsSummary && tacticsSummary.total > 0
                   ? t(
-                      `${tacticsSummary.total} taktíkur fundnar · ${tacticsSummary.due} óleystar · ${tacticsSummary.solved} leystar`,
-                      `${tacticsSummary.total} tactics found · ${tacticsSummary.due} unsolved · ${tacticsSummary.solved} solved`,
+                      `${tacticsSummary.total} taktíkur fundnar · ${tacticsSummary.due} óskoðaðar · ${tacticsSummary.solved} búnar`,
+                      `${tacticsSummary.total} tactics found · ${tacticsSummary.due} unseen · ${tacticsSummary.solved} done`,
                     )
                   : t(
                       'Skannaðu heilar skákir með Stockfish WASM í vafranum til að búa til taktíkþrautir úr þínum eigin mistökum.',

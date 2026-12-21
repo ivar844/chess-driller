@@ -19,7 +19,9 @@ import {
   SkipForward,
   SlidersHorizontal,
   Square as StopIcon,
+  Swords,
   Trash2,
+  Undo2,
   Volume2,
   VolumeX,
   XCircle,
@@ -41,7 +43,7 @@ import {
   playTone,
 } from '../chessUtils';
 import type { ReviewGrade } from '../engine/sm2';
-import { createStockfishWorker } from '../engine/stockfishWorker';
+import { createStockfishWorker, type ChessEngine } from '../engine/stockfishWorker';
 import {
   formatEvalPov,
   motifLabel,
@@ -53,6 +55,68 @@ import { Board } from './Board';
 
 type TacticsMode = 'unsolved' | 'missed' | 'all';
 type KindFilter = 'all' | 'missed_win' | 'blunder';
+type ContinueMode = 'engine' | 'both';
+
+interface ContinueStep {
+  fen: string;
+  san?: string;
+  lastMove?: [Key, Key];
+}
+
+function toPlayerPovEval(
+  turn: 'w' | 'b',
+  playerColor: 'w' | 'b',
+  cp?: number,
+  mate?: number,
+): { cp?: number; mate?: number } | null {
+  if (cp === undefined && mate === undefined) return null;
+  if (turn === playerColor) return { cp, mate };
+  return {
+    cp: cp !== undefined ? -cp : undefined,
+    mate: mate !== undefined ? -mate : undefined,
+  };
+}
+
+function pvUciToSan(startFen: string, pvUci: string[], maxPlies = 5): string[] {
+  const chess = new Chess(startFen);
+  const out: string[] = [];
+  for (let i = 0; i < Math.min(pvUci.length, maxPlies); i++) {
+    const uci = pvUci[i];
+    if (!uci || uci.length < 4) break;
+    try {
+      const mv = chess.move({
+        from: uci.slice(0, 2) as Square,
+        to: uci.slice(2, 4) as Square,
+        promotion: (uci[4] as PieceSymbol | undefined) ?? undefined,
+      });
+      if (!mv) break;
+      out.push(mv.san);
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+
+function describeGameOver(chess: Chess, playerColor: 'w' | 'b'): FeedbackState {
+  if (chess.isCheckmate()) {
+    const winner = chess.turn() === 'w' ? 'b' : 'w';
+    if (winner === playerColor) {
+      return {
+        kind: 'ok',
+        title: bilingual('Mát! Þú vannst stöðuna.', 'Checkmate! You won the position.'),
+      };
+    }
+    return {
+      kind: 'warn',
+      title: bilingual('Mát — andstæðingur mátaði.', 'Checkmate — opponent delivered mate.'),
+    };
+  }
+  return {
+    kind: 'info',
+    title: bilingual('Jafntefli!', 'Draw!'),
+  };
+}
 
 interface TacticsViewProps {
   tacticsStore: TacticsStore;
@@ -128,6 +192,14 @@ export function TacticsView({
   const [sessionComplete, setSessionComplete] = useState<boolean>(false);
   const [sessionStats, setSessionStats] = useState(EMPTY_STATS);
 
+  // "Spila lengra" (play on after solving) state
+  const [continuing, setContinuing] = useState<boolean>(false);
+  const [continueMode, setContinueMode] = useState<ContinueMode>('engine');
+  const [continueHistory, setContinueHistory] = useState<ContinueStep[]>([]);
+  const [solutionBaseIdx, setSolutionBaseIdx] = useState<number>(0);
+  const [engineThinking, setEngineThinking] = useState<boolean>(false);
+  const [continueEval, setContinueEval] = useState<{ cp?: number; mate?: number } | null>(null);
+
   const [feedback, setFeedback] = useState<FeedbackState>({
     kind: 'info',
     title: bilingual('Tilbúið fyrir taktíkæfingar', 'Ready for tactics'),
@@ -137,21 +209,32 @@ export function TacticsView({
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<number | null>(null);
   const shownIdsRef = useRef<Set<string>>(new Set());
-  const seenCountRef = useRef<number>(0);
-  const retryQueueRef = useRef<Array<{ puzzle: TacticPuzzle; readyAt: number }>>([]);
   const attemptRef = useRef<'perfect' | 'hint' | 'wrong'>('perfect');
   const progressRef = useRef<TacticProgressStore>(tacticProgress);
   progressRef.current = tacticProgress;
   const storeRef = useRef<TacticsStore>(tacticsStore);
   storeRef.current = tacticsStore;
 
+  const mountedRef = useRef<boolean>(true);
+  const playEngineRef = useRef<ChessEngine | null>(null);
+  const playEnginePromiseRef = useRef<Promise<ChessEngine> | null>(null);
+  const playAbortRef = useRef<AbortController | null>(null);
+  const playReqIdRef = useRef<number>(0);
+  const playedSolutionRef = useRef<ContinueStep[]>([]);
+  const continueHistoryRef = useRef<ContinueStep[]>([]);
+
   useEffect(() => {
     api.getCachedGames().then(setCachedGames).catch(() => setCachedGames([]));
   }, [syncingGames]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       abortRef.current?.abort();
+      playAbortRef.current?.abort();
+      playEngineRef.current?.terminate();
+      playEngineRef.current = null;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
@@ -162,6 +245,33 @@ export function TacticsView({
       timerRef.current = null;
     }
   };
+
+  const cancelPlayEngine = useCallback(() => {
+    playReqIdRef.current += 1;
+    playAbortRef.current?.abort();
+    playAbortRef.current = null;
+    setEngineThinking(false);
+  }, []);
+
+  const getPlayEngine = useCallback(async (): Promise<ChessEngine> => {
+    if (playEngineRef.current) return playEngineRef.current;
+    if (!playEnginePromiseRef.current) {
+      playEnginePromiseRef.current = createStockfishWorker()
+        .then((eng) => {
+          if (!mountedRef.current) {
+            eng.terminate();
+            throw new Error('Component unmounted');
+          }
+          playEngineRef.current = eng;
+          return eng;
+        })
+        .catch((err) => {
+          playEnginePromiseRef.current = null;
+          throw err;
+        });
+    }
+    return playEnginePromiseRef.current;
+  }, []);
 
   const scannedSet = useMemo(
     () => new Set(tacticsStore.scannedGameIds),
@@ -212,16 +322,16 @@ export function TacticsView({
   }, [tacticsStore.puzzles, motifFilter, kindFilter]);
 
   const { unsolvedCount, solvedCount, missedCount } = useMemo(() => {
-    let unsolved = 0;
-    let solved = 0;
+    let unseen = 0;
+    let done = 0;
     let missed = 0;
     for (const p of filteredPuzzles) {
       const prog = tacticProgress[p.id];
-      if (prog?.lastCorrect) solved += 1;
-      else unsolved += 1;
+      if (prog) done += 1;
+      else unseen += 1;
       if (prog && prog.lapses > 0) missed += 1;
     }
-    return { unsolvedCount: unsolved, solvedCount: solved, missedCount: missed };
+    return { unsolvedCount: unseen, solvedCount: done, missedCount: missed };
   }, [filteredPuzzles, tacticProgress]);
 
   const buildQueue = useCallback(
@@ -231,16 +341,13 @@ export function TacticsView({
         if (practice || mode === 'all') return true;
         const prog = progSnapshot[p.id];
         if (mode === 'missed') return Boolean(prog && prog.lapses > 0);
-        return !prog || !prog.lastCorrect;
+        return !prog;
       });
 
       const scored = eligible.map((p) => {
         const prog = progSnapshot[p.id];
         let priority = p.endTime;
-        if (mode === 'unsolved') {
-          const missedBoost = prog && !prog.lastCorrect ? 10_000_000_000 : 0;
-          priority = missedBoost + p.endTime;
-        } else if (mode === 'missed') {
+        if (mode === 'missed') {
           priority = (prog?.lapses ?? 0) * 10_000_000_000 + p.endTime;
         }
         return { p, priority };
@@ -254,13 +361,22 @@ export function TacticsView({
 
   const loadPuzzle = useCallback((puzzle: TacticPuzzle) => {
     clearTimer();
+    cancelPlayEngine();
     setCurrentPuzzle(puzzle);
     setSolutionStep(0);
     setPuzzleSolved(false);
     setMotifRevealed(false);
+    setContinuing(false);
+    setContinueHistory([]);
+    setSolutionBaseIdx(0);
+    setContinueEval(null);
+    continueHistoryRef.current = [];
+    const oppLastMove: [Key, Key] | undefined = puzzle.oppLastMoveUci
+      ? [puzzle.oppLastMoveUci.slice(0, 2) as Key, puzzle.oppLastMoveUci.slice(2, 4) as Key]
+      : undefined;
+    playedSolutionRef.current = [{ fen: puzzle.fen, lastMove: oppLastMove }];
     attemptRef.current = 'perfect';
     shownIdsRef.current.add(puzzle.id);
-    seenCountRef.current += 1;
 
     const sideIs = puzzle.color === 'w' ? 'Hvítt' : 'Svart';
     const sideEn = puzzle.color === 'w' ? 'White' : 'Black';
@@ -286,66 +402,47 @@ export function TacticsView({
 
       timerRef.current = window.setTimeout(() => {
         setFen(puzzle.fen);
-        const orig = puzzle.oppLastMoveUci!.slice(0, 2) as Key;
-        const dest = puzzle.oppLastMoveUci!.slice(2, 4) as Key;
-        setLastMove([orig, dest]);
+        setLastMove(oppLastMove);
         playTone('move', muted);
         setWaitingUser(true);
       }, 170);
     } else {
       setFen(puzzle.fen);
-      setLastMove(
-        puzzle.oppLastMoveUci
-          ? [puzzle.oppLastMoveUci.slice(0, 2) as Key, puzzle.oppLastMoveUci.slice(2, 4) as Key]
-          : undefined,
-      );
+      setLastMove(oppLastMove);
       setShapes([]);
       setWaitingUser(true);
     }
-  }, [muted]);
+  }, [cancelPlayEngine, muted]);
 
   const pickNextPuzzle = useCallback(
     (practice: boolean) => {
-      const readyRetryIdx = retryQueueRef.current.findIndex(
-        (item) => item.readyAt <= seenCountRef.current,
-      );
-      if (readyRetryIdx >= 0) {
-        const [retryItem] = retryQueueRef.current.splice(readyRetryIdx, 1);
-        loadPuzzle(retryItem.puzzle);
-        return;
-      }
-
+      cancelPlayEngine();
       const [next] = buildQueue(progressRef.current, practice);
       if (next) {
         loadPuzzle(next);
         return;
       }
 
-      if (retryQueueRef.current.length > 0) {
-        const retryItem = retryQueueRef.current.shift()!;
-        loadPuzzle(retryItem.puzzle);
-        return;
-      }
-
+      setContinuing(false);
       setSessionComplete(true);
       setCurrentPuzzle(null);
       setWaitingUser(false);
     },
-    [buildQueue, loadPuzzle],
+    [buildQueue, cancelPlayEngine, loadPuzzle],
   );
 
   const startFreshSession = useCallback(
     (enableFreePractice = false) => {
       clearTimer();
+      cancelPlayEngine();
       shownIdsRef.current.clear();
-      seenCountRef.current = 0;
-      retryQueueRef.current = [];
+      setContinuing(false);
       setFreePractice(enableFreePractice);
       setSessionComplete(false);
       setSessionStats(EMPTY_STATS);
       pickNextPuzzle(enableFreePractice);
     },
-    [pickNextPuzzle],
+    [cancelPlayEngine, pickNextPuzzle],
   );
 
   useEffect(() => {
@@ -357,11 +454,12 @@ export function TacticsView({
     if (filteredPuzzles.length === 0) {
       if (currentPuzzle !== null) {
         clearTimer();
+        cancelPlayEngine();
+        setContinuing(false);
         setCurrentPuzzle(null);
         setWaitingUser(false);
       }
       shownIdsRef.current.clear();
-      retryQueueRef.current = [];
       return;
     }
     if (currentPuzzle === null && shownIdsRef.current.size === 0) {
@@ -484,8 +582,377 @@ export function TacticsView({
     pickNextPuzzle(freePractice);
   };
 
+  const handleSkipPuzzle = () => {
+    if (!currentPuzzle || !waitingUser) return;
+    if (!freePractice && !progressRef.current[currentPuzzle.id]) {
+      recordTacticReview(currentPuzzle, 'preview');
+    }
+    pickNextPuzzle(freePractice);
+  };
+
+  const runEngineReply = useCallback(
+    async (targetFen: string, playerColor: 'w' | 'b') => {
+      cancelPlayEngine();
+      const reqId = playReqIdRef.current;
+      const controller = new AbortController();
+      playAbortRef.current = controller;
+      setEngineThinking(true);
+      setFeedback({
+        kind: 'info',
+        title: bilingual('Stockfish hugsar...', 'Stockfish is thinking...'),
+      });
+
+      try {
+        const engine = await getPlayEngine();
+        if (reqId !== playReqIdRef.current) return;
+
+        const res = await engine.evaluate(targetFen, {
+          depth: 12,
+          multiPv: 1,
+          signal: controller.signal,
+        });
+        if (reqId !== playReqIdRef.current) return;
+
+        const pv1 = res.lines[0];
+        const bestUci = pv1?.pvUci[0] || res.bestMove;
+        const nextChess = new Chess(targetFen);
+        const povEval = toPlayerPovEval(nextChess.turn(), playerColor, pv1?.cp, pv1?.mate);
+        if (povEval) setContinueEval(povEval);
+
+        if (!bestUci || bestUci.length < 4) {
+          setFeedback(describeGameOver(nextChess, playerColor));
+          return;
+        }
+
+        const mv = nextChess.move({
+          from: bestUci.slice(0, 2) as Square,
+          to: bestUci.slice(2, 4) as Square,
+          promotion: (bestUci[4] as PieceSymbol | undefined) ?? undefined,
+        });
+        if (!mv) return;
+
+        const step: ContinueStep = {
+          fen: nextChess.fen(),
+          san: mv.san,
+          lastMove: [mv.from as Key, mv.to as Key],
+        };
+        const updated = [...continueHistoryRef.current, step];
+        continueHistoryRef.current = updated;
+        setContinueHistory(updated);
+        setFen(nextChess.fen());
+        setLastMove(step.lastMove);
+        setShapes([]);
+        playTone('move', muted);
+
+        if (nextChess.isGameOver()) {
+          setFeedback(describeGameOver(nextChess, playerColor));
+          return;
+        }
+
+        setFeedback({
+          kind: 'info',
+          title: bilingual(
+            `Stockfish lék ${mv.san} — þú átt leik`,
+            `Stockfish played ${mv.san} — your turn`,
+          ),
+          detail: bilingual(
+            'Spilaðu áfram til að sjá framhaldið, eða smelltu á „Besta leikur“.',
+            'Play on to explore the follow-up, or click “Best move”.',
+          ),
+        });
+      } catch (err) {
+        if (!(err instanceof Error && err.name === 'AbortError')) {
+          onNotify(
+            err instanceof Error
+              ? err.message
+              : t('Villa kom upp við Stockfish', 'Stockfish error'),
+          );
+        }
+      } finally {
+        if (reqId === playReqIdRef.current) {
+          setEngineThinking(false);
+          playAbortRef.current = null;
+        }
+      }
+    },
+    [cancelPlayEngine, getPlayEngine, muted, onNotify, t],
+  );
+
+  const handleStartContinue = () => {
+    if (!currentPuzzle || !puzzleSolved) return;
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) return;
+
+    const initialHistory =
+      playedSolutionRef.current.length > 0
+        ? [...playedSolutionRef.current]
+        : [{ fen, lastMove }];
+    continueHistoryRef.current = initialHistory;
+    setContinueHistory(initialHistory);
+    setSolutionBaseIdx(initialHistory.length - 1);
+    setContinueMode('engine');
+    setContinuing(true);
+    setShapes([]);
+
+    if (currentPuzzle.evalBestCp !== undefined || currentPuzzle.evalBestMate !== undefined) {
+      setContinueEval({
+        cp: currentPuzzle.evalBestCp,
+        mate: currentPuzzle.evalBestMate,
+      });
+    } else {
+      setContinueEval(null);
+    }
+
+    if (chess.turn() !== currentPuzzle.color) {
+      void runEngineReply(fen, currentPuzzle.color);
+    } else {
+      setFeedback({
+        kind: 'info',
+        title: bilingual('Þú átt leik — spilaðu áfram', 'Your turn — play on'),
+        detail: bilingual(
+          'Stockfish svarar sjálfkrafa. Smelltu á „Besta leikur“ ef þú vilt sjá framhaldið.',
+          'Stockfish replies automatically. Click “Best move” to see the follow-up.',
+        ),
+      });
+    }
+  };
+
+  const handleContinueHint = async () => {
+    if (!currentPuzzle || !continuing || engineThinking) return;
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) return;
+
+    cancelPlayEngine();
+    const reqId = playReqIdRef.current;
+    const controller = new AbortController();
+    playAbortRef.current = controller;
+    setEngineThinking(true);
+    setFeedback({
+      kind: 'info',
+      title: bilingual('Stockfish reiknar besta leik...', 'Stockfish is calculating...'),
+    });
+
+    try {
+      const engine = await getPlayEngine();
+      if (reqId !== playReqIdRef.current) return;
+
+      const res = await engine.evaluate(fen, {
+        depth: 12,
+        multiPv: 1,
+        signal: controller.signal,
+      });
+      if (reqId !== playReqIdRef.current) return;
+
+      const pv1 = res.lines[0];
+      const bestUci = pv1?.pvUci[0] || res.bestMove;
+      const povEval = toPlayerPovEval(chess.turn(), currentPuzzle.color, pv1?.cp, pv1?.mate);
+      if (povEval) setContinueEval(povEval);
+
+      if (!bestUci || bestUci.length < 4) return;
+      const pvSan = pvUciToSan(fen, pv1?.pvUci ?? [bestUci], 5);
+      const orig = bestUci.slice(0, 2) as Key;
+      const dest = bestUci.slice(2, 4) as Key;
+      const evalText = povEval ? formatEvalPov(povEval.cp, povEval.mate) : '';
+
+      setShapes([{ orig, dest, brush: 'green' }]);
+      setFeedback({
+        kind: 'warn',
+        title: bilingual(
+          `Besta leikur: ${pvSan[0] ?? bestUci}`,
+          `Best move: ${pvSan[0] ?? bestUci}`,
+        ),
+        detail:
+          pvSan.length > 1
+            ? bilingual(
+                `Framhald: ${pvSan.join(' ')}${evalText ? ` (${evalText})` : ''}`,
+                `Continuation: ${pvSan.join(' ')}${evalText ? ` (${evalText})` : ''}`,
+              )
+            : evalText
+              ? bilingual(`Mat: ${evalText}`, `Eval: ${evalText}`)
+              : undefined,
+      });
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        onNotify(
+          err instanceof Error
+            ? err.message
+            : t('Villa kom upp við Stockfish', 'Stockfish error'),
+        );
+      }
+    } finally {
+      if (reqId === playReqIdRef.current) {
+        setEngineThinking(false);
+        playAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleContinueUndo = () => {
+    if (!currentPuzzle || !continuing || continueHistoryRef.current.length <= 1) return;
+    cancelPlayEngine();
+
+    const next = [...continueHistoryRef.current];
+    next.pop();
+    if (continueMode === 'engine') {
+      while (
+        next.length > 1 &&
+        new Chess(next[next.length - 1].fen).turn() !== currentPuzzle.color
+      ) {
+        next.pop();
+      }
+    }
+
+    const top = next[next.length - 1];
+    continueHistoryRef.current = next;
+    setContinueHistory(next);
+    setFen(top.fen);
+    setLastMove(top.lastMove);
+    setShapes([]);
+
+    const topChess = new Chess(top.fen);
+    if (continueMode === 'engine' && !topChess.isGameOver() && topChess.turn() !== currentPuzzle.color) {
+      void runEngineReply(top.fen, currentPuzzle.color);
+      return;
+    }
+
+    const sideIs = topChess.turn() === 'w' ? 'Hvítt' : 'Svart';
+    const sideEn = topChess.turn() === 'w' ? 'White' : 'Black';
+    setFeedback({
+      kind: 'info',
+      title:
+        continueMode === 'engine'
+          ? bilingual('Til baka — þú átt leik', 'Stepped back — your turn')
+          : bilingual(`Til baka — ${sideIs} á leik`, `Stepped back — ${sideEn} to move`),
+    });
+  };
+
+  const handleJumpToContinueStep = (idx: number) => {
+    if (!currentPuzzle || !continuing) return;
+    if (idx < 0 || idx >= continueHistoryRef.current.length) return;
+    cancelPlayEngine();
+
+    const next = continueHistoryRef.current.slice(0, idx + 1);
+    const top = next[next.length - 1];
+    continueHistoryRef.current = next;
+    setContinueHistory(next);
+    setFen(top.fen);
+    setLastMove(top.lastMove);
+    setShapes([]);
+
+    const topChess = new Chess(top.fen);
+    if (topChess.isGameOver()) {
+      setFeedback(describeGameOver(topChess, currentPuzzle.color));
+      return;
+    }
+    if (continueMode === 'engine' && topChess.turn() !== currentPuzzle.color) {
+      void runEngineReply(top.fen, currentPuzzle.color);
+      return;
+    }
+
+    const sideIs = topChess.turn() === 'w' ? 'Hvítt' : 'Svart';
+    const sideEn = topChess.turn() === 'w' ? 'White' : 'Black';
+    setFeedback({
+      kind: 'info',
+      title:
+        continueMode === 'engine'
+          ? bilingual('Þú átt leik — spilaðu áfram', 'Your turn — play on')
+          : bilingual(`${sideIs} á leik`, `${sideEn} to move`),
+    });
+  };
+
+  const handleSwitchContinueMode = (nextMode: ContinueMode) => {
+    if (!currentPuzzle || !continuing || nextMode === continueMode) return;
+    cancelPlayEngine();
+    setContinueMode(nextMode);
+    setShapes([]);
+
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) {
+      setFeedback(describeGameOver(chess, currentPuzzle.color));
+      return;
+    }
+
+    if (nextMode === 'engine') {
+      if (chess.turn() !== currentPuzzle.color) {
+        void runEngineReply(fen, currentPuzzle.color);
+      } else {
+        setFeedback({
+          kind: 'info',
+          title: bilingual('Á móti Stockfish — þú átt leik', 'vs Stockfish — your turn'),
+        });
+      }
+    } else {
+      const sideIs = chess.turn() === 'w' ? 'Hvítt' : 'Svart';
+      const sideEn = chess.turn() === 'w' ? 'White' : 'Black';
+      setFeedback({
+        kind: 'info',
+        title: bilingual(
+          `Báðar hliðar — ${sideIs} á leik`,
+          `Both sides — ${sideEn} to move`,
+        ),
+        detail: bilingual(
+          'Þú getur leikið bæði fyrir hvítt og svart til að prófa mismunandi svör.',
+          'You can move pieces for both sides to test different replies.',
+        ),
+      });
+    }
+  };
+
   const handleUserMove = (from: Key, to: Key) => {
-    if (!currentPuzzle || !waitingUser || puzzleSolved) return;
+    if (!currentPuzzle) return;
+
+    // Free continuation after puzzle is solved ("Spila lengra")
+    if (continuing) {
+      if (engineThinking) return;
+      const chess = new Chess(fen);
+      if (chess.isGameOver()) return;
+      if (continueMode === 'engine' && chess.turn() !== currentPuzzle.color) return;
+
+      let played;
+      try {
+        played = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
+      } catch {
+        return;
+      }
+      if (!played) return;
+
+      const step: ContinueStep = {
+        fen: chess.fen(),
+        san: played.san,
+        lastMove: [from, to],
+      };
+      const updated = [...continueHistoryRef.current, step];
+      continueHistoryRef.current = updated;
+      setContinueHistory(updated);
+      setFen(chess.fen());
+      setLastMove([from, to]);
+      setShapes([]);
+
+      if (chess.isGameOver()) {
+        const won = chess.isCheckmate() && chess.turn() !== currentPuzzle.color;
+        playTone(won ? 'correct' : 'move', muted);
+        setFeedback(describeGameOver(chess, currentPuzzle.color));
+        return;
+      }
+
+      playTone('move', muted);
+      if (continueMode === 'engine' && chess.turn() !== currentPuzzle.color) {
+        void runEngineReply(chess.fen(), currentPuzzle.color);
+      } else {
+        const sideIs = chess.turn() === 'w' ? 'Hvítt' : 'Svart';
+        const sideEn = chess.turn() === 'w' ? 'White' : 'Black';
+        setFeedback({
+          kind: 'info',
+          title: bilingual(
+            `${played.san} — ${sideIs} á leik`,
+            `${played.san} — ${sideEn} to move`,
+          ),
+        });
+      }
+      return;
+    }
+
+    if (!waitingUser || puzzleSolved) return;
 
     const expectedUci = currentPuzzle.solutionUci[solutionStep];
     if (!expectedUci) return;
@@ -505,6 +972,11 @@ export function TacticsView({
     const isImmediateMate = chess.isCheckmate();
 
     if (isExactMatch || isImmediateMate) {
+      playedSolutionRef.current.push({
+        fen: chess.fen(),
+        san: played.san,
+        lastMove: [from, to],
+      });
       setFen(chess.fen());
       setLastMove([from, to]);
       setShapes([{ orig: from, dest: to, brush: 'green' }]);
@@ -528,7 +1000,13 @@ export function TacticsView({
             });
             setFen(chess.fen());
             if (oppMv) {
-              setLastMove([oppMv.from as Key, oppMv.to as Key]);
+              const oppLastMove: [Key, Key] = [oppMv.from as Key, oppMv.to as Key];
+              playedSolutionRef.current.push({
+                fen: chess.fen(),
+                san: oppMv.san,
+                lastMove: oppLastMove,
+              });
+              setLastMove(oppLastMove);
               playTone('move', muted);
             }
           } catch {
@@ -541,7 +1019,7 @@ export function TacticsView({
         return;
       }
 
-      // Puzzle solved!
+      // Puzzle solved! (Shown once — never queued for automatic repeat.)
       playTone('correct', muted);
       setPuzzleSolved(true);
       setMotifRevealed(true);
@@ -550,18 +1028,6 @@ export function TacticsView({
       const recalled = attempt === 'perfect';
       if (!freePractice && recalled) {
         recordTacticReview(currentPuzzle, 'perfect');
-      }
-
-      if (!freePractice && !recalled) {
-        const alreadyQueued = retryQueueRef.current.some(
-          (item) => item.puzzle.id === currentPuzzle.id,
-        );
-        if (!alreadyQueued) {
-          retryQueueRef.current.push({
-            puzzle: currentPuzzle,
-            readyAt: seenCountRef.current + 2,
-          });
-        }
       }
 
       setSessionStats((s) => ({
@@ -576,10 +1042,7 @@ export function TacticsView({
 
       const title = recalled
         ? bilingual(`Leyst! ${lineStr}`, `Solved! ${lineStr}`)
-        : bilingual(
-            `${lineStr} — kemur aftur eftir 2 þrautir`,
-            `${lineStr} — returns in 2 puzzles`,
-          );
+        : bilingual(`Lokið! ${lineStr}`, `Done! ${lineStr}`);
 
       setFeedback({
         kind: 'ok',
@@ -647,12 +1110,31 @@ export function TacticsView({
   };
 
   const chessForBoard = useMemo(() => new Chess(fen), [fen]);
+  const isBoardGameOver = chessForBoard.isGameOver();
+  const canContinueMove =
+    continuing &&
+    !engineThinking &&
+    !isBoardGameOver &&
+    (continueMode === 'both' || chessForBoard.turn() === currentPuzzle?.color);
   const dests = useMemo(
-    () => (waitingUser && !puzzleSolved ? getLegalDests(chessForBoard) : new Map()),
-    [chessForBoard, waitingUser, puzzleSolved],
+    () =>
+      (waitingUser && !puzzleSolved) || canContinueMove
+        ? getLegalDests(chessForBoard)
+        : new Map(),
+    [chessForBoard, waitingUser, puzzleSolved, canContinueMove],
   );
   const turnColor = chessForBoard.turn() === 'w' ? 'white' : 'black';
   const orientation = currentPuzzle?.color === 'b' ? 'black' : 'white';
+  const movableColor: 'white' | 'black' | 'both' | undefined = continuing
+    ? canContinueMove
+      ? continueMode === 'both'
+        ? 'both'
+        : orientation
+      : undefined
+    : waitingUser && !puzzleSolved
+      ? orientation
+      : undefined;
+  const canPlayOn = puzzleSolved && !continuing && !isBoardGameOver;
   const currentProg = currentPuzzle ? tacticProgress[currentPuzzle.id] : undefined;
   const totalMovesInPuzzle = currentPuzzle ? Math.ceil(currentPuzzle.solutionUci.length / 2) : 1;
   const currentPlayerMoveNum = Math.min(totalMovesInPuzzle, Math.floor(solutionStep / 2) + 1);
@@ -677,7 +1159,7 @@ export function TacticsView({
   const mobileTacticsLabel =
     motifFilter === 'ALL'
       ? mode === 'unsolved'
-        ? t('Óleystar taktíkur', 'Unsolved tactics')
+        ? t('Óskoðaðar taktíkur', 'Unseen tactics')
         : mode === 'missed'
           ? t('Með villu', 'Missed tactics')
           : t('Allar taktíkur', 'All tactics')
@@ -860,11 +1342,11 @@ export function TacticsView({
             <div className="val" style={{ color: unsolvedCount > 0 ? 'var(--accent)' : 'var(--text)' }}>
               {unsolvedCount}
             </div>
-            <div className="lbl">{t('Óleystar', 'Unsolved')}</div>
+            <div className="lbl">{t('Óskoðaðar', 'Unseen')}</div>
           </div>
           <div className="metric-mini">
             <div className="val" style={{ color: 'var(--blue)' }}>{solvedCount}</div>
-            <div className="lbl">{t('Leystar', 'Solved')}</div>
+            <div className="lbl">{t('Skoðaðar', 'Done')}</div>
           </div>
           <div className="metric-mini">
             <div className="val">
@@ -891,7 +1373,7 @@ export function TacticsView({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div className="pill-group">
                 <button className={`pill ${mode === 'unsolved' ? 'active' : ''}`} onClick={() => setMode('unsolved')}>
-                  {t('Óleystar', 'Unsolved')} · {unsolvedCount}
+                  {t('Óskoðaðar', 'Unseen')} · {unsolvedCount}
                 </button>
                 <button className={`pill ${mode === 'missed' ? 'active' : ''}`} onClick={() => setMode('missed')}>
                   {t('Með villu', 'Missed')} · {missedCount}
@@ -996,7 +1478,7 @@ export function TacticsView({
           </div>
           <h2 style={{ margin: '0 0 6px' }}>
             {unsolvedCount === 0 && mode === 'unsolved'
-              ? t('Allar taktíkur leystar!', 'All tactics solved!')
+              ? t('Allar taktíkur skoðaðar!', 'All tactics completed!')
               : t('Lotu lokið!', 'Session complete!')}
           </h2>
 
@@ -1032,13 +1514,24 @@ export function TacticsView({
             {currentPuzzle && (
               <div style={{ width: '100%', maxWidth: 520, display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem' }}>
                 <span className="tag tag-muted">
-                  {currentPuzzle.color === 'w' ? t('♔ Hvítt á leik', '♔ White to move') : t('♚ Svart á leik', '♚ Black to move')}
+                  {continuing
+                    ? chessForBoard.turn() === 'w'
+                      ? t('♔ Hvítt á leik', '♔ White to move')
+                      : t('♚ Svart á leik', '♚ Black to move')
+                    : currentPuzzle.color === 'w'
+                      ? t('♔ Hvítt á leik', '♔ White to move')
+                      : t('♚ Svart á leik', '♚ Black to move')}
                 </span>
-                {totalMovesInPuzzle > 1 && (
+                {continuing ? (
+                  <span className="tag tag-blue">
+                    {t('Spila lengra', 'Play on')}
+                    {continueEval ? ` · ${formatEvalPov(continueEval.cp, continueEval.mate)}` : ''}
+                  </span>
+                ) : totalMovesInPuzzle > 1 ? (
                   <span className="tag tag-blue">
                     {t(`Leikur ${currentPlayerMoveNum} af ${totalMovesInPuzzle}`, `Move ${currentPlayerMoveNum} of ${totalMovesInPuzzle}`)}
                   </span>
-                )}
+                ) : null}
               </div>
             )}
 
@@ -1047,7 +1540,7 @@ export function TacticsView({
               orientation={orientation}
               turnColor={turnColor}
               dests={dests}
-              movableColor={waitingUser && !puzzleSolved ? orientation : undefined}
+              movableColor={movableColor}
               lastMove={lastMove}
               shapes={shapes}
               onMove={handleUserMove}
@@ -1081,7 +1574,7 @@ export function TacticsView({
                 </div>
               </div>
               <div className="card" style={{ padding: 12 }}>
-                <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Óleystar í síu', 'Unsolved in filter')}</div>
+                <div className="muted" style={{ fontSize: '0.76rem' }}>{t('Óskoðaðar í síu', 'Unseen in filter')}</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--blue)' }}>
                   {unsolvedCount}
                 </div>
@@ -1100,14 +1593,57 @@ export function TacticsView({
 
             {/* Action buttons & puzzle metadata */}
             <div className="card drill-actions-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className={`drill-action-buttons ${puzzleSolved ? 'single-action' : ''}`}>
-                {puzzleSolved ? (
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => pickNextPuzzle(freePractice)}
-                  >
-                    {t('Næsta taktík', 'Next tactic')} <ArrowRight size={15} />
-                  </button>
+              <div
+                className={`drill-action-buttons ${
+                  continuing
+                    ? ''
+                    : puzzleSolved
+                      ? canPlayOn
+                        ? 'two-actions'
+                        : 'single-action'
+                      : ''
+                }`}
+              >
+                {continuing ? (
+                  <>
+                    <button
+                      className="btn"
+                      onClick={handleContinueHint}
+                      disabled={engineThinking || isBoardGameOver}
+                    >
+                      <Lightbulb size={15} /> {t('Besta leikur', 'Best move')}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={handleContinueUndo}
+                      disabled={continueHistory.length <= 1}
+                    >
+                      <Undo2 size={15} /> {t('Til baka', 'Undo')}
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => pickNextPuzzle(freePractice)}
+                    >
+                      {t('Næsta taktík', 'Next tactic')} <ArrowRight size={15} />
+                    </button>
+                  </>
+                ) : puzzleSolved ? (
+                  <>
+                    {canPlayOn && (
+                      <button
+                        className="btn btn-blue"
+                        onClick={handleStartContinue}
+                      >
+                        <Swords size={15} /> {t('Spila lengra', 'Play on')}
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => pickNextPuzzle(freePractice)}
+                    >
+                      {t('Næsta taktík', 'Next tactic')} <ArrowRight size={15} />
+                    </button>
+                  </>
                 ) : (
                   <>
                     <button className="btn" onClick={() => showAssistance(false)} disabled={!waitingUser}>
@@ -1116,12 +1652,91 @@ export function TacticsView({
                     <button className="btn" onClick={() => showAssistance(true)} disabled={!waitingUser}>
                       <Eye size={15} /> {t('Sýna svar', 'Show answer')}
                     </button>
-                    <button className="btn" onClick={() => pickNextPuzzle(freePractice)} disabled={!waitingUser}>
+                    <button className="btn" onClick={handleSkipPuzzle} disabled={!waitingUser}>
                       <SkipForward size={15} /> {t('Sleppa', 'Skip')}
                     </button>
                   </>
                 )}
               </div>
+
+              {continuing && (
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border)',
+                    paddingTop: 10,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div className="pill-group">
+                      <button
+                        className={`pill ${continueMode === 'engine' ? 'active' : ''}`}
+                        onClick={() => handleSwitchContinueMode('engine')}
+                      >
+                        <Cpu size={13} /> {t('Á móti Stockfish', 'vs Stockfish')}
+                      </button>
+                      <button
+                        className={`pill ${continueMode === 'both' ? 'active' : ''}`}
+                        onClick={() => handleSwitchContinueMode('both')}
+                      >
+                        {t('Báðar hliðar', 'Both sides')}
+                      </button>
+                    </div>
+                    {continueHistory.length > solutionBaseIdx + 1 && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => handleJumpToContinueStep(solutionBaseIdx)}
+                      >
+                        <RotateCcw size={13} /> {t('Endurstilla', 'Reset')}
+                      </button>
+                    )}
+                  </div>
+
+                  {continueHistory.length > 1 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className="opening-chip"
+                        style={{ padding: '2px 7px', fontSize: '0.75rem' }}
+                        onClick={() => handleJumpToContinueStep(0)}
+                        title={t('Upphafsstaða þrautar', 'Start of puzzle')}
+                      >
+                        {t('Upphaf', 'Start')}
+                      </button>
+                      {continueHistory.slice(1).map((step, i) => {
+                        const stepIdx = i + 1;
+                        const isLast = stepIdx === continueHistory.length - 1;
+                        const isPuzzleMove = stepIdx <= solutionBaseIdx;
+                        return (
+                          <button
+                            key={stepIdx}
+                            type="button"
+                            className={`opening-chip mono ${isLast ? 'active' : ''}`}
+                            style={{
+                              padding: '2px 7px',
+                              fontSize: '0.76rem',
+                              opacity: isPuzzleMove ? 0.85 : 1,
+                            }}
+                            onClick={() => handleJumpToContinueStep(stepIdx)}
+                          >
+                            {step.san}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {currentPuzzle && (
                 <div
@@ -1177,10 +1792,12 @@ export function TacticsView({
                       <span className="tag tag-green">{t('Leyst', 'Solved')}</span>
                     ) : currentProg && currentProg.lapses > 0 ? (
                       <span className="tag tag-red">
-                        {t(`Til endurtekningar (${currentProg.lapses}× villur)`, `Needs retry (${currentProg.lapses}× missed)`)}
+                        {t(`Með villu (${currentProg.lapses}×)`, `Missed (${currentProg.lapses}×)`)}
                       </span>
+                    ) : currentProg ? (
+                      <span className="tag tag-blue">{t('Skoðuð', 'Seen')}</span>
                     ) : (
-                      <span className="tag tag-muted">{t('Óleyst', 'Unsolved')}</span>
+                      <span className="tag tag-muted">{t('Óskoðuð', 'Unseen')}</span>
                     )}
                   </div>
 

@@ -362,12 +362,12 @@ export function App() {
     (dashboard?.repertoireCounts.whiteDue ?? 0) + (dashboard?.repertoireCounts.blackDue ?? 0);
 
   const tacticsSummary = useMemo(() => {
-    let solved = 0;
+    let seen = 0;
     for (const p of tacticsStore.puzzles) {
-      if (tacticProgress[p.id]?.lastCorrect) solved += 1;
+      if (tacticProgress[p.id]) seen += 1;
     }
     const total = tacticsStore.puzzles.length;
-    return { total, due: total - solved, solved };
+    return { total, due: total - seen, solved: seen };
   }, [tacticsStore.puzzles, tacticProgress]);
 
   const needsSetup =

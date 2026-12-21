@@ -62,6 +62,7 @@ export async function createStockfishWorker(): Promise<ChessEngine> {
   const worker = new Worker('/stockfish/stockfish.wasm.js');
   let terminated = false;
   let currentMultiPv = 1;
+  let needsSync = false;
   let listener: ((line: string) => void) | null = null;
 
   worker.onmessage = (event: MessageEvent) => {
@@ -129,6 +130,13 @@ export async function createStockfishWorker(): Promise<ChessEngine> {
       if (terminated) throw new Error('Stockfish worker terminated');
       if (opts.signal?.aborted) throw makeAbortError();
 
+      if (needsSync) {
+        await ensureReady();
+        needsSync = false;
+      }
+
+      if (opts.signal?.aborted) throw makeAbortError();
+
       const multiPv = Math.max(1, opts.multiPv ?? 1);
       if (multiPv !== currentMultiPv) {
         currentMultiPv = multiPv;
@@ -148,7 +156,10 @@ export async function createStockfishWorker(): Promise<ChessEngine> {
 
         const onAbort = () => {
           cleanup();
-          if (!terminated) worker.postMessage('stop');
+          if (!terminated) {
+            needsSync = true;
+            worker.postMessage('stop');
+          }
           reject(makeAbortError());
         };
 
