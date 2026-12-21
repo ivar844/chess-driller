@@ -1175,11 +1175,6 @@ button, input, select, textarea {
     gap: 5px;
   }
 
-  .topbar .kids-mode-launch-btn {
-    padding: 6px 9px;
-    font-size: 0.8rem;
-  }
-
   .language-button {
     padding: 5px;
   }
@@ -1486,10 +1481,6 @@ button, input, select, textarea {
 @media (max-width: 560px) {
   .guide-steps-grid {
     grid-template-columns: 1fr;
-  }
-
-  .kids-mode-launch-label {
-    display: none;
   }
 
   .profile-trigger-name {

@@ -66,9 +66,31 @@ function localApiExplorerPlugin(mode: string): Plugin {
   };
 }
 
+function kidsRoutePlugin(): Plugin {
+  return {
+    name: 'kids-route',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && /^\/kids\/?(\?.*)?$/.test(req.url)) {
+          req.url = '/kids.html';
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), localApiExplorerPlugin(mode), stockfishAssetsPlugin()],
+  plugins: [react(), localApiExplorerPlugin(mode), stockfishAssetsPlugin(), kidsRoutePlugin()],
   server: {
     port: 5173,
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(process.cwd(), 'index.html'),
+        kids: path.resolve(process.cwd(), 'kids.html'),
+      },
+    },
   },
 }));

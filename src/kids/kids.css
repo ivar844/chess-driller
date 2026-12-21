@@ -1123,26 +1123,45 @@
   gap: 10px;
 }
 
-/* Kids toggle button inside adult topbar */
-.kids-mode-launch-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  background: rgba(250, 204, 21, 0.12);
-  color: #fde047;
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: all 0.14s ease;
+/* Profile picker */
+.kids-profile-tile {
+  position: relative;
+  display: flex;
 }
 
-.kids-mode-launch-btn:hover {
-  background: rgba(250, 204, 21, 0.22);
-  border-color: rgba(250, 204, 21, 0.75);
-  transform: translateY(-1px);
+.kids-profile-tile .kids-menu-card {
+  flex: 1;
+}
+
+.kids-profile-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.kids-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.kids-profile-input {
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+  color: #1e293b;
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.kids-profile-emojis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
 }
 
 /* Responsive (iPad / phone) */
@@ -1477,4 +1496,364 @@
   .kids-brand-text {
     display: none;
   }
+}
+
+/* ---- Bot picker & bot stage ---- */
+.kids-bot-picker-hint {
+  margin: 0.25rem 0 0.75rem;
+  text-align: center;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.kids-bot-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.kids-realm h3 {
+  margin: 0 0 0.5rem;
+}
+
+.kids-realm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0.6rem;
+}
+
+.kids-bot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.6rem 0.4rem;
+  border: 3px solid transparent;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kids-bot-card:hover,
+.kids-bot-card.active {
+  border-color: #7c5cff;
+}
+
+.kids-bot-card-emoji {
+  font-size: 2.2rem;
+  line-height: 1;
+}
+
+.kids-bot-card-name {
+  font-weight: 800;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.kids-bot-stage {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+  min-height: 64px;
+}
+
+.kids-bot-avatar {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  font-size: 2.4rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.kids-bot-avatar.moody {
+  animation: kids-bot-shake 0.4s ease 2;
+}
+
+.kids-bot-bubble {
+  position: relative;
+  padding: 0.6rem 0.9rem;
+  border-radius: 18px;
+  background: #fff;
+  font-weight: 800;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.kids-bot-bubble::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  margin-top: -8px;
+  border: 8px solid transparent;
+  border-left: 0;
+  border-right-color: #fff;
+}
+
+@keyframes kids-bot-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px) rotate(-6deg); }
+  75% { transform: translateX(6px) rotate(6deg); }
+}
+.kids-real-game {
+  margin: 1.5rem 0;
+  padding-top: 1rem;
+  border-top: 4px dashed rgba(0, 0, 0, 0.15);
+}
+
+.kids-real-game-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #3b2a73, #7c5cff);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+}
+
+.kids-real-game-emoji {
+  font-size: 2.6rem;
+}
+
+.kids-real-game-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.kids-real-game-body strong {
+  font-size: 1.25rem;
+}
+.kids-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.kids-menu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  border: 0;
+  border-radius: 24px;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.2);
+}
+
+.kids-menu-card strong {
+  font-size: 1.4rem;
+}
+
+.kids-menu-emoji {
+  font-size: 3.5rem;
+  line-height: 1;
+}
+/* Adventure map */
+.kids-map-world {
+  margin-top: 18px;
+}
+
+.kids-map-world h3 {
+  margin: 0 0 10px;
+}
+
+.kids-map-path {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.kids-map-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border-radius: 18px;
+  border: 3px solid #cbd5e1;
+  background: #fff;
+  color: #1e293b;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.kids-map-node:not(:disabled):hover {
+  transform: translateY(-2px);
+}
+
+.kids-map-node.train {
+  border-color: #38bdf8;
+}
+
+.kids-map-node.fight {
+  border-color: #f472b6;
+}
+
+.kids-map-node.fight.boss,
+.kids-map-node.fight.giant {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.kids-map-node.done {
+  background: #ecfdf5;
+  border-color: #22c55e;
+}
+
+.kids-map-node.open {
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.6);
+}
+
+.kids-map-node.locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+}
+
+.kids-map-emoji {
+  font-size: 2.2rem;
+}
+
+.kids-map-sub {
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+/* Language switch */
+.kids-lang-switch {
+  display: inline-flex;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 2px solid #cbd5e1;
+  background: #fff;
+}
+
+.kids-lang-switch button {
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  font-weight: 800;
+  color: #475569;
+  cursor: pointer;
+}
+
+.kids-lang-switch button.active {
+  background: #38bdf8;
+  color: #fff;
+}
+
+.kids-profile-corner {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px;
+}
+
+.kids-dev-banner {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+/* Hero panel & story */
+.kids-hero-panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  border-radius: 18px;
+  background: #fff;
+  border: 3px solid #facc15;
+}
+
+.kids-hero-avatar {
+  font-size: 2.6rem;
+}
+
+.kids-hero-gear {
+  display: flex;
+  gap: 8px;
+  font-size: 1.5rem;
+}
+
+.kids-hero-gear .missing {
+  opacity: 0.4;
+}
+
+.kids-map-story {
+  margin: 0 0 10px;
+  color: #475569;
+  font-weight: 600;
+  font-style: italic;
+}
+
+.kids-victory-banner {
+  padding: 14px;
+  border-radius: 16px;
+  background: #dcfce7;
+  color: #166534;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.kids-group-title {
+  margin: 22px 0 8px;
+  font-size: 1.15rem;
+  color: #334155;
+}
+
+/* Chess friend helper */
+.kids-friend {
+  position: fixed;
+  left: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.kids-friend-btn {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  border: 3px solid #facc15;
+  background: #fff;
+  font-size: 2rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.kids-friend-bubble {
+  max-width: 240px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fff;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  order: 2;
 }

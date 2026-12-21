@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
-import { LogOut, Volume2, VolumeX } from 'lucide-react';
+import { Users, Volume2, VolumeX } from 'lucide-react';
 import { useLanguage, useText } from '../i18n';
+import type { Language } from '../../shared/types';
+import { AdventureMap } from './AdventureMap';
+import { FIGHT_KIND_META, getFightBot, type FightNode, type TrainNode } from './adventureData';
 import { BossBattleGame, type BossModeId } from './BossBattleGame';
 import { playKidsSound } from './kidsAudio';
-import { KidsBotGame, type KidsBotId } from './KidsBotGame';
+import { FriendHelper } from './FriendHelper';
+import { KidsLanguageSwitch } from './KidsLanguageSwitch';
+import type { KidsProfile } from './kidsProfiles';
+import { KidsBotGame, type KidsBotId, type KidsBotResult } from './KidsBotGame';
 import { KidsLessonGame } from './KidsLessonGame';
 import { KidsPuzzleGame } from './KidsPuzzleGame';
 import {
@@ -18,12 +24,9 @@ import {
   type KidSticker,
 } from './kidsStorage';
 import {
-  getBeltTestPuzzles,
   getLessonsForPack,
   LESSON_PACKS,
-  type KidsBeltId,
   type KidsLessonPackId,
-  type KidsLessonPuzzle,
 } from './lessonData';
 import { OpeningCoachGame } from './OpeningCoachGame';
 import {
@@ -36,131 +39,22 @@ import { StarHuntGame } from './StarHuntGame';
 import './kids.css';
 
 interface KidsAppProps {
-  onExitKidsMode: () => void;
+  profile: KidsProfile;
+  onSwitchProfile: () => void;
+  language: Language;
+  onChangeLanguage: (language: Language) => void;
 }
 
-interface BeltMeta {
-  id: KidsBeltId;
-  emoji: string;
-  colorClass: string;
-  shortIs: string;
-  shortEn: string;
-  titleIs: string;
-  titleEn: string;
-  subtitleIs: string;
-  subtitleEn: string;
-  eloHint: string;
-  defaultBotId: KidsBotId;
-}
-
-const BELTS: BeltMeta[] = [
-  {
-    id: 1,
-    emoji: '⚪',
-    colorClass: 'belt-white',
-    shortIs: 'Stig 1',
-    shortEn: 'Stage 1',
-    titleIs: 'Hvítt belti — Grunnur',
-    titleEn: 'White Belt — Basics',
-    subtitleIs: 'Lærðu alla 6 leikmennina, ókeypis mat, mát í 1 og drottningarmát!',
-    subtitleEn: 'Learn all 6 pieces, free captures, Mate in 1, and Queen & Rook mates!',
-    eloHint: '300–500',
-    defaultBotId: 'palli',
-  },
-  {
-    id: 2,
-    emoji: '🟡',
-    colorClass: 'belt-yellow',
-    shortIs: 'Stig 2',
-    shortEn: 'Stage 2',
-    titleIs: 'Gult belti — Gullnu reglurnar',
-    titleEn: 'Yellow Belt — Golden Rules',
-    subtitleIs: 'Liðsskipan, hrókera, hrókar í miðju, loft fyrir kónginn og góð skipti!',
-    subtitleEn: 'Development, castling, rooks to center, king luft, and smart trades!',
-    eloHint: '500–750',
-    defaultBotId: 'runa',
-  },
-  {
-    id: 3,
-    emoji: '🟢',
-    colorClass: 'belt-green',
-    shortIs: 'Stig 3',
-    shortEn: 'Stage 3',
-    titleIs: 'Grænt belti — Taktík',
-    titleEn: 'Green Belt — Tactics',
-    subtitleIs: 'Gafflar, leppun, röntgen-árásir, fjarlægja varnarmann og mát í 2!',
-    subtitleEn: 'Forks, pins, skewers, removing defenders, and forced Mate in 2!',
-    eloHint: '750–1000',
-    defaultBotId: 'benni',
-  },
-  {
-    id: 4,
-    emoji: '🔵',
-    colorClass: 'belt-blue',
-    shortIs: 'Stig 4',
-    shortEn: 'Stage 4',
-    titleIs: 'Blátt belti — Skákmeistari',
-    titleEn: 'Blue Belt — Master',
-    subtitleIs: 'Óvæntar meistaraþrautir án vísbendinga og skákbótar upp í 1200!',
-    subtitleEn: 'Mystery master puzzles with no theme hints & chess bots up to 1200!',
-    eloHint: '1000–1200+',
-    defaultBotId: 'halla',
-  },
-];
-
-export function KidsApp({ onExitKidsMode }: KidsAppProps) {
+export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }: KidsAppProps) {
   const t = useText();
   const lang = useLanguage();
 
-  const [progress, setProgress] = useState<KidsProgress>(loadKidsProgress);
+  const [progress, setProgress] = useState<KidsProgress>(() => loadKidsProgress(profile.id));
   const [activeGame, setActiveGame] = useState<KidsGameId | null>(null);
-  const [examPuzzles, setExamPuzzles] = useState<KidsLessonPuzzle[]>([]);
+  const [section, setSection] = useState<'learn' | 'bots' | 'adventure' | null>(null);
+  const [fightNode, setFightNode] = useState<FightNode | null>(null);
   const [botStartId, setBotStartId] = useState<KidsBotId>('runa');
   const [unlockedModal, setUnlockedModal] = useState<KidSticker | null>(null);
-  const [confirmExit, setConfirmExit] = useState(false);
-
-  const buildStage1ExamPuzzles = (): KidsLessonPuzzle[] => {
-    const ffPicks = [FREE_FOOD_PUZZLES[0], FREE_FOOD_PUZZLES[5]].map((p, i) => ({
-      id: `exam-b1-ff-${i + 1}`,
-      packId: 'good-trades' as KidsLessonPackId,
-      belt: 1 as KidsBeltId,
-      fen: p.fen,
-      solutionUci: [`${p.hintFrom}${p.hintTo}`],
-      titleIs: 'Ókeypis matur!',
-      titleEn: 'Free Food!',
-      promptIs: p.promptIs,
-      promptEn: p.promptEn,
-      hintIs: 'Finndu svarta manninn sem enginn ver og dreptu hann!',
-      hintEn: 'Find the undefended Black piece and capture it!',
-      explainIs: 'Glæsilegt! Þú fannst ókeypis manninn!',
-      explainEn: 'Awesome! You spotted the free piece!',
-    }));
-    const m1Picks = [MATE_IN_1_PUZZLES[0], MATE_IN_1_PUZZLES[4], MATE_IN_1_PUZZLES[10]].map(
-      (p, i) => ({
-        id: `exam-b1-m1-${i + 1}`,
-        packId: 'mate-in-2' as KidsLessonPackId,
-        belt: 1 as KidsBeltId,
-        fen: p.fen,
-        solutionUci: [`${p.hintFrom}${p.hintTo}`],
-        acceptAnyMate: true,
-        titleIs: 'Mát í 1!',
-        titleEn: 'Mate in 1!',
-        promptIs: p.promptIs,
-        promptEn: p.promptEn,
-        hintIs: 'Finndu leikinn sem gefur skákmát strax!',
-        hintEn: 'Find the move that delivers instant checkmate!',
-        explainIs: 'Skákmát!! Frábærlega gert!',
-        explainEn: 'Checkmate!! Amazing job!',
-      }),
-    );
-    return [...ffPicks, ...m1Picks];
-  };
-
-  const startBeltExam = (belt: KidsBeltId) => {
-    const list = belt === 1 ? buildStage1ExamPuzzles() : getBeltTestPuzzles(belt, true);
-    setExamPuzzles(list);
-    setActiveGame(`exam:${belt}`);
-  };
 
   useEffect(() => {
     document.title = t('Skákævintýri ⭐', 'Chess Adventure ⭐');
@@ -169,7 +63,7 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
   const updateProgress = (updater: (prev: KidsProgress) => KidsProgress) => {
     setProgress((prev) => {
       const next = updater(prev);
-      saveKidsProgress(next);
+      saveKidsProgress(profile.id, next);
       const newlyUnlocked = getNewlyUnlockedSticker(prev.stars, next.stars);
       if (newlyUnlocked) {
         window.setTimeout(() => {
@@ -179,10 +73,6 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
       }
       return next;
     });
-  };
-
-  const selectBelt = (belt: KidsBeltId) => {
-    updateProgress((prev) => ({ ...prev, selectedBelt: belt }));
   };
 
   const handleCompleteStarHunt = (levelId: string, firstTime: boolean) => {
@@ -245,17 +135,6 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
     }));
   };
 
-  const handlePassBeltExam = (belt: KidsBeltId) => {
-    updateProgress((prev) => {
-      const alreadyEarned = prev.earnedBelts.includes(belt);
-      return {
-        ...prev,
-        stars: prev.stars + (alreadyEarned ? 2 : 5),
-        earnedBelts: alreadyEarned ? prev.earnedBelts : [...prev.earnedBelts, belt],
-      };
-    });
-  };
-
   const handleCompleteOpeningCoach = () => {
     updateProgress((prev) => ({
       ...prev,
@@ -286,6 +165,38 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
     }));
   };
 
+  const handleChallengeResult = (botId: KidsBotId, result: KidsBotResult) => {
+    updateProgress((prev) => {
+      const old = prev.botRecords[botId] ?? { wins: 0, losses: 0, draws: 0 };
+      const record = {
+        wins: old.wins + (result === 'win' ? 1 : 0),
+        losses: old.losses + (result === 'loss' ? 1 : 0),
+        draws: old.draws + (result === 'draw' ? 1 : 0),
+      };
+      const next = {
+        ...prev,
+        botRecords: { ...prev.botRecords, [botId]: record },
+      };
+      if (activeGame === 'adventure-boss' && fightNode && result === 'win') {
+        if (!prev.adventureDone.includes(fightNode.id)) {
+          next.stars = prev.stars + fightNode.stars;
+          next.adventureDone = [...prev.adventureDone, fightNode.id];
+        }
+      }
+      return next;
+    });
+  };
+
+  const startTraining = (node: TrainNode) => {
+    setActiveGame(node.game);
+  };
+
+  const startFight = (node: FightNode) => {
+    setFightNode(node);
+    setBotStartId(node.botId);
+    setActiveGame('adventure-boss');
+  };
+
   const toggleMute = () => {
     updateProgress((prev) => ({ ...prev, muted: !prev.muted }));
   };
@@ -296,14 +207,13 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
     updateProgress((prev) => ({ ...prev, avatarId: sticker.id }));
   };
 
-  const openBots = (startBot: KidsBotId) => {
+  const openBots = (startBot: KidsBotId, mode: 'practice' | 'challenge' = 'practice') => {
     setBotStartId(startBot);
-    setActiveGame('bots');
+    setActiveGame(mode === 'challenge' ? 'bots-challenge' : 'bots');
   };
 
   const avatar = getAvatarSticker(progress.avatarId);
   const nextSticker = getNextSticker(progress.stars);
-  const activeBelt = BELTS.find((b) => b.id === progress.selectedBelt) ?? BELTS[0];
 
   const totalBossWins =
     (progress.bossWins.queenRook ?? 0) +
@@ -328,7 +238,27 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
       )
     : 100;
 
-  const activeBeltPacks = LESSON_PACKS.filter((p) => p.belt === activeBelt.id);
+  const renderPackCard = (pack: (typeof LESSON_PACKS)[number]) => {
+    const packPuzzles = getLessonsForPack(pack.id);
+    const doneCount = packPuzzles.filter((p) => progress.completedLessons.includes(p.id)).length;
+    return (
+      <button
+        key={pack.id}
+        type="button"
+        className={`kids-game-card ${pack.colorClass}`}
+        onClick={() => setActiveGame(`lesson:${pack.id}`)}
+      >
+        <div className="kids-card-emoji">{pack.emoji}</div>
+        <div className="kids-card-body">
+          <h3>{lang === 'en' ? pack.titleEn : pack.titleIs}</h3>
+          <p>{lang === 'en' ? pack.descEn : pack.descIs}</p>
+          <span className="kids-card-progress">
+            ⭐ {doneCount} / {packPuzzles.length}
+          </span>
+        </div>
+      </button>
+    );
+  };
 
   // Resolve active lesson or exam screen
   const activeLessonPackId: KidsLessonPackId | null =
@@ -336,17 +266,8 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
       ? (activeGame.slice('lesson:'.length) as KidsLessonPackId)
       : null;
 
-  const activeExamBeltId: KidsBeltId | null =
-    activeGame && activeGame.startsWith('exam:')
-      ? (Number(activeGame.slice('exam:'.length)) as KidsBeltId)
-      : null;
-
   const activeLessonMeta = activeLessonPackId
     ? LESSON_PACKS.find((p) => p.id === activeLessonPackId) ?? null
-    : null;
-
-  const activeExamBeltMeta = activeExamBeltId
-    ? BELTS.find((b) => b.id === activeExamBeltId) ?? null
     : null;
 
   return (
@@ -381,6 +302,7 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
         </div>
 
         <div className="kids-topbar-actions">
+          <KidsLanguageSwitch language={language} onChange={onChangeLanguage} />
           <button
             type="button"
             className="kids-icon-btn"
@@ -394,77 +316,112 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
           <button
             type="button"
             className="kids-parent-btn"
-            onClick={() => setConfirmExit(true)}
-            title={t('Fara aftur í Skákbyrjanir', 'Return to Opening Driller')}
+            onClick={onSwitchProfile}
+            title={t('Skipta um notanda', 'Switch player')}
           >
-            <LogOut size={16} />
-            <span>{t('Foreldrar', 'Parents')}</span>
+            <Users size={16} />
+            <span>{profile.emoji} {profile.name}</span>
           </button>
         </div>
       </header>
 
       <main className="kids-main">
-        {activeGame === null && (
+        {activeGame === null && section === null && (
           <div className="kids-hub">
+            <div className="kids-hero">
+              <h1>
+                {t('Skákskóli og ævintýri!', 'Chess School & Adventure!')} {avatar.emoji}
+              </h1>
+              <p>{t('Hvað viltu gera?', 'What do you want to do?')}</p>
+            </div>
+            <div className="kids-menu-grid">
+              <button type="button" className="kids-menu-card card-gold" onClick={() => setSection('adventure')}>
+                <span className="kids-menu-emoji">🗺️</span>
+                <strong>{t('Ævintýrið', 'The Adventure')}</strong>
+                <span>{t('Sigraðu stjórana og vonda kallinn á kortinu!', 'Beat the bosses and the villain on the map!')}</span>
+              </button>
+              <button type="button" className="kids-menu-card card-green" onClick={() => setSection('learn')}>
+                <span className="kids-menu-emoji">📚</span>
+                <strong>{t('Æfa', 'Practise')}</strong>
+                <span>{t('Lærðu skák skref fyrir skref og safnaðu stjörnum!', 'Learn chess step by step and collect stars!')}</span>
+              </button>
+              <button type="button" className="kids-menu-card card-purple" onClick={() => setSection('bots')}>
+                <span className="kids-menu-emoji">♟️</span>
+                <strong>{t('Tefla gegn tölvunni', 'Play against bots')}</strong>
+                <span>{t('45 andstæðingar frá léttustu til þeirra erfiðustu!', '45 opponents from easiest to toughest!')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeGame === null && section === 'adventure' && (
+          <AdventureMap
+            progress={progress}
+            avatarEmoji={avatar.emoji}
+            onTrain={startTraining}
+            onFight={startFight}
+            onBack={() => setSection(null)}
+          />
+        )}
+
+        {activeGame === null && section === 'bots' && (
+          <div className="kids-hub">
+            <button type="button" className="kids-btn kids-btn-soft" onClick={() => setSection(null)}>
+              ← {t('Til baka', 'Back')}
+            </button>
+            <div className="kids-hero">
+              <h1>♟️ {t('Tefla gegn tölvunni', 'Play against bots')}</h1>
+              <p>{t('Veldu hvernig þú vilt tefla!', 'Choose how you want to play!')}</p>
+            </div>
+            <div className="kids-menu-grid">
+              <button
+                type="button"
+                className="kids-menu-card card-sky"
+                onClick={() => openBots('palli', 'practice')}
+              >
+                <span className="kids-menu-emoji">💡</span>
+                <strong>{t('Tefla með hjálp', 'Play with help')}</strong>
+                <span>
+                  {t(
+                    'Með þjálfaravörn, hjálp og afturköllun.',
+                    'With Coach Guard, hints and take-backs.',
+                  )}
+                </span>
+                <span className="kids-card-progress">
+                  🏆 {totalBotWins} {t('sigrar alls', 'total wins')}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="kids-menu-card card-pink"
+                onClick={() => openBots('palli', 'challenge')}
+              >
+                <span className="kids-menu-emoji">⚔️</span>
+                <strong>{t('Alvöru leikur', 'Real game')}</strong>
+                <span>{t('Engin hjálp og engin afturköllun!', 'No help and no take-backs!')}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeGame === null && section === 'learn' && (
+          <div className="kids-hub">
+            <button type="button" className="kids-btn kids-btn-soft" onClick={() => setSection(null)}>
+              ← {t('Til baka', 'Back')}
+            </button>
             <div className="kids-hero">
               <h1>
                 {t('Skákskóli og ævintýri!', 'Chess School & Adventure!')} {avatar.emoji}
               </h1>
               <p>
                 {t(
-                  'Veldu þitt stig — lærðu skák skref fyrir skref og safnaðu beltum og stjörnum!',
-                  'Pick your stage — learn real chess step by step and earn belts & stars!',
+                  'Veldu hvað þú vilt æfa — allt er opið, taktu það í þeirri röð sem þú vilt!',
+                  'Pick what you want to practise — everything is open, in any order you like!',
                 )}
               </p>
             </div>
 
-            {/* 4-Belt Stage Switcher */}
-            <div className="kids-belt-bar" role="tablist" aria-label={t('Erfiðleikastig', 'Difficulty stages')}>
-              {BELTS.map((b) => {
-                const earned = progress.earnedBelts.includes(b.id);
-                const isSelected = activeBelt.id === b.id;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={`kids-belt-tab ${b.colorClass} ${isSelected ? 'active' : ''}`}
-                    onClick={() => selectBelt(b.id)}
-                  >
-                    <span className="kids-belt-emoji">{b.emoji}</span>
-                    <span className="kids-belt-label">
-                      <strong>{lang === 'en' ? b.shortEn : b.shortIs}</strong>
-                      <span className="kids-belt-elo">~{b.eloHint}</span>
-                    </span>
-                    {earned && <span className="kids-belt-check" title={t('Belti unnið!', 'Belt earned!')}>🏅</span>}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Active Belt Banner */}
-            <div className={`kids-belt-banner ${activeBelt.colorClass}`}>
-              <div>
-                <h2>
-                  {activeBelt.emoji} {lang === 'en' ? activeBelt.titleEn : activeBelt.titleIs}
-                </h2>
-                <p>{lang === 'en' ? activeBelt.subtitleEn : activeBelt.subtitleIs}</p>
-              </div>
-              <button
-                type="button"
-                className="kids-btn kids-btn-success"
-                onClick={() => startBeltExam(activeBelt.id)}
-              >
-                🏅{' '}
-                {progress.earnedBelts.includes(activeBelt.id)
-                  ? t('Endurtaka beltispróf', 'Retake belt test')
-                  : t('Taka beltispróf (5 þrautir)', 'Take belt test (5 puzzles)')}
-              </button>
-            </div>
-
-            {/* Stage 1 Cards */}
-            {activeBelt.id === 1 && (
+            <h3 className="kids-group-title">{t('Grunnur', 'Basics')}</h3>
               <div className="kids-games-grid">
                 <button
                   type="button"
@@ -566,13 +523,9 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
                   </div>
                 </button>
               </div>
-            )}
 
-            {/* Stage 2, 3 & 4 Cards */}
-            {activeBelt.id >= 2 && (
+            <h3 className="kids-group-title">{t('Byrjun og leikáætlun', 'Openings & plans')}</h3>
               <div className="kids-games-grid">
-                {/* Featured Opening Coach on Stage 2 */}
-                {activeBelt.id === 2 && (
                   <button
                     type="button"
                     className="kids-game-card card-gold kids-card-wide"
@@ -592,54 +545,19 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
                       </span>
                     </div>
                   </button>
-                )}
-
-                {activeBeltPacks.map((pack) => {
-                  const packPuzzles = getLessonsForPack(pack.id);
-                  const doneCount = packPuzzles.filter((p) =>
-                    progress.completedLessons.includes(p.id),
-                  ).length;
-                  return (
-                    <button
-                      key={pack.id}
-                      type="button"
-                      className={`kids-game-card ${pack.colorClass}`}
-                      onClick={() => setActiveGame(`lesson:${pack.id}`)}
-                    >
-                      <div className="kids-card-emoji">{pack.emoji}</div>
-                      <div className="kids-card-body">
-                        <h3>{lang === 'en' ? pack.titleEn : pack.titleIs}</h3>
-                        <p>{lang === 'en' ? pack.descEn : pack.descIs}</p>
-                        <span className="kids-card-progress">
-                          ⭐ {doneCount} / {packPuzzles.length}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-
-                {/* Tiered Chess Bots card accessible on Stages 2, 3 & 4 */}
-                <button
-                  type="button"
-                  className="kids-game-card card-purple kids-card-wide"
-                  onClick={() => openBots(activeBelt.defaultBotId)}
-                >
-                  <div className="kids-card-emoji">🤖</div>
-                  <div className="kids-card-body">
-                    <h3>{t('Tefla gegn skákbótum (400 – 1200)', 'Play Tiered Chess Bots (400 – 1200)')}</h3>
-                    <p>
-                      {t(
-                        '5 mismunandi keppinautar (Palli 400 → Meistari Máni 1200) með valfrjálsri þjálfaravörn og hjálp!',
-                        '5 fun opponents (Paul 400 → Master Max 1200) with optional Coach Guard and hints!',
-                      )}
-                    </p>
-                    <span className="kids-card-progress">
-                      🏆 {totalBotWins} {t('sigrar alls', 'total wins')}
-                    </span>
-                  </div>
-                </button>
+                {LESSON_PACKS.filter((p) => ['golden-rules','king-safety','scholars-mate','good-trades'].includes(p.id)).map(renderPackCard)}
               </div>
-            )}
+
+            <h3 className="kids-group-title">{t('Taktík', 'Tactics')}</h3>
+              <div className="kids-games-grid">
+                {LESSON_PACKS.filter((p) => ['forks','pins-skewers','mate-in-2'].includes(p.id)).map(renderPackCard)}
+              </div>
+
+            <h3 className="kids-group-title">{t('Meistaraþrautir', 'Master puzzles')}</h3>
+              <div className="kids-games-grid">
+                {LESSON_PACKS.filter((p) => ['mixed-master'].includes(p.id)).map(renderPackCard)}
+              </div>
+
 
             <section className="kids-sticker-shelf">
               <div className="kids-shelf-head">
@@ -742,12 +660,35 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
           />
         )}
 
-        {activeGame === 'bots' && (
+        {activeGame === 'adventure-boss' && fightNode && (
           <KidsBotGame
+            key={`boss-${fightNode.id}`}
+            mode="challenge"
             botWins={progress.botWins}
+            botRecords={progress.botRecords}
+            initialBotId={fightNode.botId}
+            muted={progress.muted}
+            onWinBot={handleWinBot}
+            onChallengeResult={handleChallengeResult}
+            onBack={() => setActiveGame(null)}
+            fixedBot={{
+              kindIs: FIGHT_KIND_META[fightNode.kind].labelIs,
+              kindEn: FIGHT_KIND_META[fightNode.kind].labelEn,
+              emoji: getFightBot(fightNode).emoji,
+            }}
+          />
+        )}
+
+        {(activeGame === 'bots' || activeGame === 'bots-challenge') && (
+          <KidsBotGame
+            key={activeGame}
+            mode={activeGame === 'bots-challenge' ? 'challenge' : 'practice'}
+            botWins={progress.botWins}
+            botRecords={progress.botRecords}
             initialBotId={botStartId}
             muted={progress.muted}
             onWinBot={handleWinBot}
+            onChallengeResult={handleChallengeResult}
             onBack={() => setActiveGame(null)}
           />
         )}
@@ -765,28 +706,11 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
             onBack={() => setActiveGame(null)}
           />
         )}
-
-        {activeExamBeltMeta && examPuzzles.length > 0 && (
-          <KidsLessonGame
-            key={`exam-${activeExamBeltMeta.id}-${examPuzzles[0]?.id ?? ''}`}
-            puzzles={examPuzzles}
-            packEmoji={activeExamBeltMeta.emoji}
-            packTitleIs={activeExamBeltMeta.titleIs}
-            packTitleEn={activeExamBeltMeta.titleEn}
-            completedIds={progress.completedLessons}
-            muted={progress.muted}
-            examConfig={{
-              belt: activeExamBeltMeta.id,
-              beltEmoji: activeExamBeltMeta.emoji,
-              beltNameIs: activeExamBeltMeta.titleIs,
-              beltNameEn: activeExamBeltMeta.titleEn,
-              onPassExam: handlePassBeltExam,
-            }}
-            onSolved={handleSolvedLesson}
-            onBack={() => setActiveGame(null)}
-          />
-        )}
       </main>
+
+      {activeGame !== null && activeGame !== 'adventure-boss' && activeGame !== 'bots-challenge' && (
+        <FriendHelper emoji={avatar.emoji} stars={progress.stars} />
+      )}
 
       {unlockedModal && (
         <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
@@ -813,39 +737,6 @@ export function KidsApp({ onExitKidsMode }: KidsAppProps) {
                 onClick={() => setUnlockedModal(null)}
               >
                 {t('Áfram!', 'Keep playing!')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {confirmExit && (
-        <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="kids-modal-card">
-            <h3>{t('Fara úr Krakkaham?', 'Leave Kids Mode?')}</h3>
-            <p>
-              {t(
-                'Þú ferð aftur yfir í Skákbyrjanir (allar stjörnur og skákvinir vistast).',
-                'You will return to Opening Driller (all stars and friends stay saved).',
-              )}
-            </p>
-            <div className="kids-modal-actions">
-              <button
-                type="button"
-                className="kids-btn kids-btn-soft"
-                onClick={() => setConfirmExit(false)}
-              >
-                {t('Vera áfram í leiknum', 'Stay in Kids Mode')}
-              </button>
-              <button
-                type="button"
-                className="kids-btn kids-btn-purple"
-                onClick={() => {
-                  setConfirmExit(false);
-                  onExitKidsMode();
-                }}
-              >
-                {t('Fara í Skákbyrjanir', 'Go to Opening Driller')}
               </button>
             </div>
           </div>

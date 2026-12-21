@@ -2,12 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import { ArrowLeft, Lightbulb, Play, RotateCcw, Shield, Undo2 } from 'lucide-react';
+import { ArrowLeft, Flag, Lightbulb, Play, RotateCcw, Shield, Undo2, Users } from 'lucide-react';
 import { Board } from '../components/Board';
 import { getLegalDests } from '../chessUtils';
 import { createStockfishWorker, type ChessEngine } from '../engine/stockfishWorker';
 import { useLanguage, useText } from '../i18n';
+import { chooseBotMove, pickHeuristicMove } from './botBrain';
+import { BOT_MOODS, getBotReaction, type BotEvent } from './botTaunts';
 import { playKidsSound } from './kidsAudio';
+import {
+  EMPTY_BOT_RECORD,
+  BOT_REALMS,
+  getKidsBot,
+  KIDS_BOTS,
+  type KidsBotId,
+  type KidsBotProfile,
+  type KidsBotRecord,
+} from './kidsBots';
 import {
   findOpponentMateIn1,
   PIECE_VALUES,
@@ -15,128 +26,26 @@ import {
   piecePossessiveAccIs,
 } from './kidsChessHelpers';
 
-export type KidsBotId = 'palli' | 'runa' | 'benni' | 'halla' | 'mani';
+export { KIDS_BOTS } from './kidsBots';
+export type { KidsBotId, KidsBotProfile } from './kidsBots';
 
-export interface KidsBotProfile {
-  id: KidsBotId;
-  emoji: string;
-  elo: number;
-  nameIs: string;
-  nameEn: string;
-  descIs: string;
-  descEn: string;
-  /** Depth for Stockfish evaluation */
-  depth: number;
-  /** Chance to pick a random legal move / blunder (higher = easier) */
-  randomChance: number;
-  /** MultiPV pool size from Stockfish to pick among */
-  multiPv: number;
-  /** Probability weights for top-N MultiPV lines */
-  lineWeights: number[];
-}
+export type KidsBotMode = 'practice' | 'challenge';
+export type KidsBotResult = 'win' | 'loss' | 'draw';
 
-export const KIDS_BOTS: KidsBotProfile[] = [
-  {
-    id: 'palli',
-    emoji: '🐣',
-    elo: 400,
-    nameIs: 'Palli peð',
-    nameEn: 'Paul Pawn',
-    descIs: 'Vingjarnlegur byrjandi — skilur oft menn eftir óvarða!',
-    descEn: 'Friendly beginner — often leaves pieces undefended!',
-    depth: 3,
-    randomChance: 0.45,
-    multiPv: 5,
-    lineWeights: [0.1, 0.15, 0.2, 0.25, 0.3],
-  },
-  {
-    id: 'runa',
-    emoji: '🦊',
-    elo: 600,
-    nameIs: 'Rúna riddari',
-    nameEn: 'Ruby Knight',
-    descIs: 'Spilar skemmtilega byrjun en gerir stundum mistök.',
-    descEn: 'Plays fun openings but still makes tactical slips.',
-    depth: 4,
-    randomChance: 0.22,
-    multiPv: 5,
-    lineWeights: [0.22, 0.25, 0.23, 0.18, 0.12],
-  },
-  {
-    id: 'benni',
-    emoji: '🛡️',
-    elo: 800,
-    nameIs: 'Benni biskup',
-    nameEn: 'Ben Bishop',
-    descIs: 'Passar mennina sína vel og tekur ókeypis menn!',
-    descEn: 'Guards his pieces well and punishes hanging pieces!',
-    depth: 6,
-    randomChance: 0.08,
-    multiPv: 4,
-    lineWeights: [0.42, 0.28, 0.18, 0.12],
-  },
-  {
-    id: 'halla',
-    emoji: '🏰',
-    elo: 1000,
-    nameIs: 'Halla hrókur',
-    nameEn: 'Hannah Rook',
-    descIs: 'Sterkur keppinautur sem sér gaffla og leppanir!',
-    descEn: 'Strong challenger who spots forks and pins!',
-    depth: 7,
-    randomChance: 0.02,
-    multiPv: 3,
-    lineWeights: [0.65, 0.25, 0.1],
-  },
-  {
-    id: 'mani',
-    emoji: '👑',
-    elo: 1200,
-    nameIs: 'Meistari Máni',
-    nameEn: 'Master Max',
-    descIs: 'Alvöru skákmeistari — þarft að einbeita þér til að vinna!',
-    descEn: 'True boss challenge — bring your very best chess!',
-    depth: 9,
-    randomChance: 0,
-    multiPv: 2,
-    lineWeights: [0.85, 0.15],
-  },
-];
+/** A challenge game only counts as a loss/draw record once the kid has made this many moves */
+const MIN_MOVES_TO_COUNT = 5;
 
 interface KidsBotGameProps {
+  mode: KidsBotMode;
   botWins: Record<KidsBotId, number>;
+  botRecords: Record<KidsBotId, KidsBotRecord>;
   initialBotId?: KidsBotId;
   muted: boolean;
   onWinBot: (botId: KidsBotId) => void;
+  onChallengeResult: (botId: KidsBotId, result: KidsBotResult) => void;
   onBack: () => void;
-}
-
-function pickWeightedIndex(weights: number[]): number {
-  const sum = weights.reduce((a, b) => a + b, 0) || 1;
-  let r = Math.random() * sum;
-  for (let i = 0; i < weights.length; i++) {
-    r -= weights[i];
-    if (r <= 0) return i;
-  }
-  return 0;
-}
-
-function pickFallbackMove(chess: Chess, bot: KidsBotProfile): Move | null {
-  const moves = chess.moves({ verbose: true });
-  if (moves.length === 0) return null;
-  if (Math.random() < bot.randomChance) {
-    return moves[Math.floor(Math.random() * moves.length)];
-  }
-  const scored = moves.map((m) => {
-    let score = Math.random() * (bot.elo <= 600 ? 2.5 : 1.0);
-    if (m.captured) score += PIECE_VALUES[m.captured] * 2.5 - PIECE_VALUES[m.piece] * 0.4;
-    if (m.san.includes('#')) score += 100;
-    else if (m.san.includes('+')) score += 0.8;
-    if (m.san === 'O-O' || m.san === 'O-O-O') score += 2.0;
-    return { move: m, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored[0].move;
+  /** Adventure boss fight: one fixed opponent, intro card instead of the opponent picker */
+  fixedBot?: { kindIs: string; kindEn: string; emoji: string };
 }
 
 interface CoachGuardAlert {
@@ -191,17 +100,23 @@ function findCoachGuardAlert(
 const START_FEN = new Chess().fen();
 
 export function KidsBotGame({
+  mode,
   botWins,
+  botRecords,
   initialBotId = 'runa',
   muted,
   onWinBot,
+  onChallengeResult,
   onBack,
+  fixedBot,
 }: KidsBotGameProps) {
   const t = useText();
   const lang = useLanguage();
+  const isChallenge = mode === 'challenge';
 
+  const [screen, setScreen] = useState<'pick' | 'play'>('pick');
   const [botId, setBotId] = useState<KidsBotId>(initialBotId);
-  const bot = KIDS_BOTS.find((b) => b.id === botId) ?? KIDS_BOTS[1];
+  const bot = getKidsBot(botId);
 
   const [playerSide, setPlayerSide] = useState<'w' | 'b'>('w');
   const [coachGuard, setCoachGuard] = useState(true);
@@ -212,6 +127,8 @@ export function KidsBotGame({
   const [hintLoading, setHintLoading] = useState(false);
   const [pendingBlunder, setPendingBlunder] = useState<CoachGuardAlert | null>(null);
   const [outcome, setOutcome] = useState<'playing' | 'win' | 'draw' | 'lose'>('playing');
+  const [speech, setSpeech] = useState<string | null>(null);
+  const [mood, setMood] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     kind: 'neutral' | 'good' | 'oops' | 'win';
     text: string;
@@ -223,11 +140,12 @@ export function KidsBotGame({
   const engineRef = useRef<ChessEngine | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<number | null>(null);
+  const playerMovesRef = useRef(0);
+  const recordedRef = useRef(false);
 
   const currentFen = history[history.length - 1];
   const chess = useMemo(() => new Chess(currentFen), [currentFen]);
 
-  // Initialize Stockfish worker in the background
   useEffect(() => {
     let active = true;
     createStockfishWorker()
@@ -239,7 +157,7 @@ export function KidsBotGame({
         engineRef.current = eng;
       })
       .catch(() => {
-        // Fallback heuristic bot works cleanly if WASM fails
+        // Heuristic bots work without WASM
       });
     return () => {
       active = false;
@@ -250,6 +168,24 @@ export function KidsBotGame({
     };
   }, []);
 
+  const say = (profile: KidsBotProfile, event: BotEvent) => {
+    setSpeech(getBotReaction(event, profile.temperament, lang === 'en' ? 'en' : 'is'));
+    setMood(BOT_MOODS[event]);
+  };
+
+  const recordChallenge = (result: KidsBotResult) => {
+    if (!isChallenge || recordedRef.current) return;
+    recordedRef.current = true;
+    onChallengeResult(bot.id, result);
+  };
+
+  /** Leaving a running challenge game after enough moves counts as a loss */
+  const abandonGame = () => {
+    if (isChallenge && outcome === 'playing' && playerMovesRef.current >= MIN_MOVES_TO_COUNT) {
+      recordChallenge('loss');
+    }
+  };
+
   const triggerBotTurn = (fenForBot: string, activeBot: KidsBotProfile, side: 'w' | 'b') => {
     setBotThinking(true);
     abortRef.current?.abort();
@@ -257,48 +193,24 @@ export function KidsBotGame({
     abortRef.current = controller;
 
     const run = async () => {
-      let chosenUci: string | null = null;
-      const botChess = new Chess(fenForBot);
-
-      if (Math.random() < activeBot.randomChance) {
-        const mv = pickFallbackMove(botChess, activeBot);
-        if (mv) chosenUci = `${mv.from}${mv.to}${mv.promotion ?? ''}`;
-      } else if (engineRef.current) {
-        try {
-          const res = await engineRef.current.evaluate(fenForBot, {
-            depth: activeBot.depth,
-            multiPv: activeBot.multiPv,
-            signal: controller.signal,
-          });
-          if (res.lines.length > 0) {
-            const weights = activeBot.lineWeights.slice(0, res.lines.length);
-            const pick = res.lines[pickWeightedIndex(weights)] ?? res.lines[0];
-            chosenUci = pick.pvUci[0] ?? res.bestMove;
-          } else {
-            chosenUci = res.bestMove;
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        }
-      }
+      const engine = engineRef.current;
+      const evaluate = engine ? (fen: string, o: Parameters<ChessEngine['evaluate']>[1]) => engine.evaluate(fen, o) : null;
+      const chosen = await chooseBotMove(fenForBot, activeBot, evaluate, controller.signal);
 
       if (controller.signal.aborted) return;
 
+      const botChess = new Chess(fenForBot);
       let applied: Move | null = null;
-      if (chosenUci && chosenUci.length >= 4) {
+      if (chosen) {
         try {
           applied = botChess.move({
-            from: chosenUci.slice(0, 2) as Square,
-            to: chosenUci.slice(2, 4) as Square,
-            promotion: (chosenUci[4] as PieceSymbol | undefined) ?? 'q',
+            from: chosen.from,
+            to: chosen.to,
+            promotion: chosen.promotion ?? 'q',
           });
         } catch {
           applied = null;
         }
-      }
-      if (!applied) {
-        const fb = pickFallbackMove(botChess, activeBot);
-        if (fb) applied = botChess.move(fb);
       }
 
       if (!applied) {
@@ -315,22 +227,38 @@ export function KidsBotGame({
       if (botChess.isCheckmate()) {
         setOutcome('lose');
         playKidsSound('oops', muted);
+        say(activeBot, 'botWin');
+        recordChallenge('loss');
         setFeedback({
           kind: 'oops',
-          text: t(
-            `${activeBot.nameIs} mátaði þig í þetta sinn! Ýttu á Til baka eða reyndu aftur!`,
-            `${activeBot.nameEn} checkmated you this time! Tap Undo or try again!`,
-          ),
+          text: isChallenge
+            ? t(
+                `${activeBot.nameIs} mátaði þig í þetta sinn! Reyndu aftur!`,
+                `${activeBot.nameEn} checkmated you this time! Try again!`,
+              )
+            : t(
+                `${activeBot.nameIs} mátaði þig í þetta sinn! Ýttu á Til baka eða reyndu aftur!`,
+                `${activeBot.nameEn} checkmated you this time! Tap Undo or try again!`,
+              ),
         });
         return;
       }
       if (botChess.isDraw()) {
         setOutcome('draw');
+        recordChallenge('draw');
         setFeedback({
           kind: 'neutral',
           text: t('Jafntefli! Vel barist!', 'Draw! Great fight!'),
         });
         return;
+      }
+
+      if (botChess.inCheck()) {
+        say(activeBot, 'botCheck');
+      } else if (applied.captured && Math.random() < 0.7) {
+        say(activeBot, 'gotPiece');
+      } else if (Math.random() < 0.3) {
+        say(activeBot, 'idle');
       }
 
       playKidsSound(applied.captured ? 'capture' : 'move', muted);
@@ -349,13 +277,21 @@ export function KidsBotGame({
     }, 360);
   };
 
-  const startNewGame = (nextBotId: KidsBotId, nextSide: 'w' | 'b') => {
+  const startNewGame = (nextBotId: KidsBotId, requestedSide?: 'w' | 'b') => {
     abortRef.current?.abort();
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const nextBot = KIDS_BOTS.find((b) => b.id === nextBotId) ?? KIDS_BOTS[1];
+    const nextBot = getKidsBot(nextBotId);
+    let nextSide = requestedSide ?? playerSide;
+    if (isChallenge) {
+      nextSide = Math.random() < 0.5 ? 'w' : 'b';
+    }
+    playerMovesRef.current = 0;
+    recordedRef.current = false;
+
+    setScreen('play');
     setBotId(nextBotId);
     setPlayerSide(nextSide);
     setHistory([START_FEN]);
@@ -364,6 +300,8 @@ export function KidsBotGame({
     setPendingBlunder(null);
     setOutcome('playing');
     setBotThinking(false);
+    setMood(null);
+    setSpeech(getBotReaction('start', nextBot.temperament, lang === 'en' ? 'en' : 'is'));
     setFeedback({
       kind: 'neutral',
       text: lang === 'en' ? nextBot.descEn : nextBot.descIs,
@@ -373,6 +311,46 @@ export function KidsBotGame({
     if (nextSide === 'b') {
       triggerBotTurn(START_FEN, nextBot, 'b');
     }
+  };
+
+  const restartWithSameBot = (requestedSide?: 'w' | 'b') => {
+    abandonGame();
+    startNewGame(bot.id, requestedSide);
+  };
+
+  const leaveToPicker = () => {
+    abandonGame();
+    abortRef.current?.abort();
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setBotThinking(false);
+    setScreen('pick');
+  };
+
+  const handleBack = () => {
+    abandonGame();
+    onBack();
+  };
+
+  const handleResign = () => {
+    if (outcome !== 'playing') return;
+    abortRef.current?.abort();
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (playerMovesRef.current >= MIN_MOVES_TO_COUNT) {
+      recordChallenge('loss');
+    }
+    setBotThinking(false);
+    setOutcome('lose');
+    say(bot, 'botWin');
+    setFeedback({
+      kind: 'oops',
+      text: t('Þú gafst upp. Prófaðu aftur!', 'You gave up. Try again!'),
+    });
   };
 
   const dests = useMemo(() => {
@@ -388,36 +366,44 @@ export function KidsBotGame({
     const move = nextChess.move({ from: from as Square, to: to as Square, promotion: 'q' });
     if (!move) return;
 
+    playerMovesRef.current += 1;
     const afterFen = nextChess.fen();
     setLastMove([from, to]);
     setShapes([]);
+    setSpeech(null);
+    setMood(null);
 
     if (nextChess.isCheckmate()) {
       setHistory((prev) => [...prev, afterFen]);
       setOutcome('win');
+      say(bot, 'botLose');
       playKidsSound('win', muted);
       setFeedback({
         kind: 'win',
         text: t(
-          `ÞÚ VANNST ${bot.nameIs.toUpperCase()}!! 🎉👑 (+3 stjörnur!)`,
-          `YOU BEAT ${bot.nameEn.toUpperCase()}!! 🎉👑 (+3 stars!)`,
+          `ÞÚ VANNST ${bot.nameIs.toUpperCase()}!! 🎉👑`,
+          `YOU BEAT ${bot.nameEn.toUpperCase()}!! 🎉👑`,
         ),
       });
-      onWinBot(bot.id);
+      if (isChallenge) {
+        recordChallenge('win');
+      } else {
+        onWinBot(bot.id);
+      }
       return;
     }
 
     if (nextChess.isDraw()) {
       setHistory((prev) => [...prev, afterFen]);
       setOutcome('draw');
+      recordChallenge('draw');
       setFeedback({ kind: 'neutral', text: t('Jafntefli! Frábær skák!', 'Draw! Great game!') });
       return;
     }
 
     setHistory((prev) => [...prev, afterFen]);
 
-    // Coach Guard: STOP the bot completely and let the kid choose Undo vs Continue!
-    if (coachGuard) {
+    if (!isChallenge && coachGuard) {
       const alert = findCoachGuardAlert(afterFen, playerSide);
       if (alert) {
         playKidsSound('oops', muted);
@@ -444,6 +430,13 @@ export function KidsBotGame({
         }
         return;
       }
+    }
+
+    if (move.captured) {
+      const big = move.captured === 'q' || move.captured === 'r';
+      say(bot, big ? 'lostBig' : 'lostPiece');
+    } else if (nextChess.inCheck()) {
+      say(bot, 'playerCheck');
     }
 
     playKidsSound(move.captured ? 'capture' : 'move', muted);
@@ -520,7 +513,7 @@ export function KidsBotGame({
         const res = await engineRef.current.evaluate(currentFen, { depth: 8, multiPv: 1 });
         uci = res.bestMove;
       } else {
-        const mv = pickFallbackMove(chess, KIDS_BOTS[4]);
+        const mv = pickHeuristicMove(currentFen, KIDS_BOTS[KIDS_BOTS.length - 1]);
         if (mv) uci = `${mv.from}${mv.to}`;
       }
       if (uci && uci.length >= 4) {
@@ -540,11 +533,97 @@ export function KidsBotGame({
   };
 
   const orientation = playerSide === 'w' ? 'white' : 'black';
+  const title = fixedBot
+    ? t('Stjórabardagi — engin hjálp!', 'Boss Fight — no help!')
+    : isChallenge
+    ? t('Alvöru leikur — engin hjálp!', 'Real Game — no help!')
+    : t('Skáktölvur með hjálp', 'Chess Bots with Help');
+  const record = botRecords[bot.id] ?? EMPTY_BOT_RECORD;
+
+  if (screen === 'pick' && fixedBot) {
+    return (
+      <div className="kids-game-screen">
+        <div className="kids-game-header">
+          <button type="button" className="kids-btn kids-btn-soft" onClick={onBack}>
+            <ArrowLeft size={20} /> {t('Til baka', 'Back')}
+          </button>
+          <div className="kids-level-title">
+            <span className="kids-level-badge">
+              {fixedBot.emoji} {t(fixedBot.kindIs, fixedBot.kindEn)}
+            </span>
+            <h2>{t('Stjórabardagi — engin hjálp!', 'Boss Fight — no help!')}</h2>
+          </div>
+        </div>
+        <div className="kids-bot-stage">
+          <div className="kids-bot-avatar">{bot.emoji}</div>
+          <div className="kids-bot-bubble">{getBotReaction('start', bot.temperament, lang === 'en' ? 'en' : 'is')}</div>
+        </div>
+        <div className="kids-feedback-pill neutral">
+          <span>
+            {lang === 'en' ? bot.nameEn : bot.nameIs} (~{bot.elo}) — {lang === 'en' ? bot.descEn : bot.descIs}
+          </span>
+        </div>
+        <div className="kids-modal-actions">
+          <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={() => startNewGame(bot.id)}>
+            <Play size={20} /> {t('Berjast!', 'Fight!')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === 'pick') {
+    return (
+      <div className="kids-game-screen">
+        <div className="kids-game-header">
+          <button type="button" className="kids-btn kids-btn-soft" onClick={onBack}>
+            <ArrowLeft size={20} /> {t('Til baka', 'Back')}
+          </button>
+          <div className="kids-level-title">
+            <span className="kids-level-badge">🤖 {t('Veldu andstæðing', 'Choose your opponent')}</span>
+            <h2>{title}</h2>
+          </div>
+          {!isChallenge && (
+            <div className="kids-boss-tag">🏆 {Object.values(botWins).reduce((a, b) => a + b, 0)}</div>
+          )}
+        </div>
+
+        <div className="kids-bot-picker">
+          {BOT_REALMS.map((realm, realmIdx) => (
+            <section key={realm.nameEn} className="kids-realm">
+              <h3>
+                {realm.emoji} {lang === 'en' ? realm.nameEn : realm.nameIs}
+              </h3>
+              <div className="kids-realm-grid">
+                {KIDS_BOTS.filter((b) => b.realm === realmIdx).map((b) => {
+                  const rec = botRecords[b.id] ?? EMPTY_BOT_RECORD;
+                  const beaten = isChallenge ? rec.wins : (botWins[b.id] ?? 0);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`kids-bot-card ${b.id === botId ? 'active' : ''}`}
+                      onClick={() => startNewGame(b.id)}
+                    >
+                      <span className="kids-bot-card-emoji">{b.emoji}</span>
+                      <span className="kids-bot-card-name">{lang === 'en' ? b.nameEn : b.nameIs}</span>
+                      <span className="kids-bot-elo">{b.elo}</span>
+                      {beaten > 0 && <span className="kids-boss-wins">🏆 {beaten}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="kids-game-screen">
       <div className="kids-game-header">
-        <button type="button" className="kids-btn kids-btn-soft" onClick={onBack}>
+        <button type="button" className="kids-btn kids-btn-soft" onClick={handleBack}>
           <ArrowLeft size={20} /> {t('Til baka', 'Back')}
         </button>
 
@@ -552,29 +631,15 @@ export function KidsBotGame({
           <span className="kids-level-badge">
             {bot.emoji} {lang === 'en' ? bot.nameEn : bot.nameIs} (~{bot.elo})
           </span>
-          <h2>{t('Skákbótar á 5 stigum', '5-Level Chess Bots')}</h2>
+          <h2>{title}</h2>
         </div>
 
-        <div className="kids-boss-tag">🏆 {botWins[bot.id] ?? 0}</div>
+        <div className="kids-boss-tag">🏆 {isChallenge ? record.wins : (botWins[bot.id] ?? 0)}</div>
       </div>
 
-      {/* Bot picker tabs */}
-      <div className="kids-boss-tabs">
-        {KIDS_BOTS.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            className={`kids-boss-tab ${b.id === bot.id ? 'active' : ''}`}
-            onClick={() => startNewGame(b.id, playerSide)}
-          >
-            <span>{b.emoji}</span>
-            <span>{lang === 'en' ? b.nameEn : b.nameIs}</span>
-            <span className="kids-bot-elo">{b.elo}</span>
-            {(botWins[b.id] ?? 0) > 0 && (
-              <span className="kids-boss-wins">🏆 {botWins[b.id]}</span>
-            )}
-          </button>
-        ))}
+      <div className="kids-bot-stage">
+        <div className={`kids-bot-avatar ${mood ? 'moody' : ''}`}>{mood ?? bot.emoji}</div>
+        {speech && <div className="kids-bot-bubble">{speech}</div>}
       </div>
 
       <div className={`kids-feedback-pill ${feedback.kind}`}>
@@ -635,71 +700,97 @@ export function KidsBotGame({
               <button
                 type="button"
                 className="kids-btn kids-btn-success kids-btn-lg"
-                onClick={() => startNewGame(bot.id, playerSide)}
+                onClick={() => (fixedBot && outcome === 'win' ? handleBack() : restartWithSameBot())}
               >
-                <RotateCcw size={20} /> {t('Spila aftur!', 'Play again!')}
+                {fixedBot && outcome === 'win' ? (
+                  <>🗺️ {t('Áfram á kortið!', 'Back to the map!')}</>
+                ) : (
+                  <>
+                    <RotateCcw size={20} /> {fixedBot ? t('Byrja upp á nýtt', 'Start over') : t('Spila aftur!', 'Play again!')}
+                  </>
+                )}
               </button>
             )}
 
-            <button
-              type="button"
-              className="kids-btn kids-btn-warn kids-btn-lg"
-              disabled={outcome !== 'playing' || botThinking || pendingBlunder !== null || hintLoading}
-              onClick={() => void handleHint()}
-            >
-              <Lightbulb size={20} /> {hintLoading ? '...' : t('Hjálp', 'Hint')}
+            {!isChallenge && (
+              <>
+                <button
+                  type="button"
+                  className="kids-btn kids-btn-warn kids-btn-lg"
+                  disabled={outcome !== 'playing' || botThinking || pendingBlunder !== null || hintLoading}
+                  onClick={() => void handleHint()}
+                >
+                  <Lightbulb size={20} /> {hintLoading ? '...' : t('Hjálp', 'Hint')}
+                </button>
+
+                <button
+                  type="button"
+                  className="kids-btn kids-btn-soft"
+                  disabled={!pendingBlunder && history.length <= minHistoryLen}
+                  onClick={handleUndo}
+                >
+                  <Undo2 size={18} /> {t('Til baka', 'Undo')}
+                </button>
+              </>
+            )}
+
+            {isChallenge && outcome === 'playing' && (
+              <button type="button" className="kids-btn kids-btn-soft" onClick={handleResign}>
+                <Flag size={18} /> {t('Gefast upp', 'Give up')}
+              </button>
+            )}
+
+            <button type="button" className="kids-btn kids-btn-soft" onClick={() => restartWithSameBot()}>
+              <RotateCcw size={18} /> {fixedBot ? t('Byrja upp á nýtt', 'Start over') : t('Ný skák', 'New game')}
             </button>
 
-            <button
-              type="button"
-              className="kids-btn kids-btn-soft"
-              disabled={!pendingBlunder && history.length <= minHistoryLen}
-              onClick={handleUndo}
-            >
-              <Undo2 size={18} /> {t('Til baka', 'Undo')}
-            </button>
-
-            <button
-              type="button"
-              className="kids-btn kids-btn-soft"
-              onClick={() => startNewGame(bot.id, playerSide)}
-            >
-              <RotateCcw size={18} /> {t('Ný skák', 'New game')}
-            </button>
+            {!fixedBot && (
+              <button type="button" className="kids-btn kids-btn-soft" onClick={leaveToPicker}>
+                <Users size={18} /> {t('Velja annan andstæðing', 'Choose another opponent')}
+              </button>
+            )}
           </div>
 
           <div className="kids-tip-card">
-            <div className="kids-tip-title">⚙️ {t('Stillingar', 'Options')}</div>
-            <div className="kids-bot-options">
-              <div className="kids-side-toggle">
-                <button
-                  type="button"
-                  className={`kids-mini-pill ${playerSide === 'w' ? 'active' : ''}`}
-                  onClick={() => startNewGame(bot.id, 'w')}
-                >
-                  ♔ {t('Hvítt', 'White')}
-                </button>
-                <button
-                  type="button"
-                  className={`kids-mini-pill ${playerSide === 'b' ? 'active' : ''}`}
-                  onClick={() => startNewGame(bot.id, 'b')}
-                >
-                  ♚ {t('Svart', 'Black')}
-                </button>
-              </div>
+            <div className="kids-tip-title">⚙️ {isChallenge ? t('Alvöru leikur', 'Real game') : t('Stillingar', 'Options')}</div>
+            {isChallenge ? (
+              <p>
+                {playerSide === 'w'
+                  ? t('Þú spilar hvítt. Engin hjálp, engin afturköllun!', 'You play White. No hints, no take-backs!')
+                  : t('Þú spilar svart. Engin hjálp, engin afturköllun!', 'You play Black. No hints, no take-backs!')}
+              </p>
+            ) : (
+              <div className="kids-bot-options">
+                <div className="kids-side-toggle">
+                  <button
+                    type="button"
+                    className={`kids-mini-pill ${playerSide === 'w' ? 'active' : ''}`}
+                    onClick={() => restartWithSameBot('w')}
+                  >
+                    ♔ {t('Hvítt', 'White')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`kids-mini-pill ${playerSide === 'b' ? 'active' : ''}`}
+                    onClick={() => restartWithSameBot('b')}
+                  >
+                    ♚ {t('Svart', 'Black')}
+                  </button>
+                </div>
 
-              <label className="kids-coach-toggle">
-                <input
-                  type="checkbox"
-                  checked={coachGuard}
-                  onChange={(e) => setCoachGuard(e.target.checked)}
-                />
-                <Shield size={16} />
-                <span>
-                  {t('Þjálfaravörn (varar við óvörðum mönnum)', 'Coach Guard (warns about hanging pieces)')}
-                </span>
-              </label>
-            </div>
+                <label className="kids-coach-toggle">
+                  <input
+                    type="checkbox"
+                    checked={coachGuard}
+                    onChange={(e) => setCoachGuard(e.target.checked)}
+                  />
+                  <Shield size={16} />
+                  <span>
+                    {t('Þjálfaravörn (varar við óvörðum mönnum)', 'Coach Guard (warns about hanging pieces)')}
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
         </div>
       </div>

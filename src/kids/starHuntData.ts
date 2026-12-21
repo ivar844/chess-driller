@@ -21,6 +21,8 @@ export interface StarHuntLevel {
   };
   guards: StarHuntGuard[];
   stars: Key[];
+  /** Black pawns standing on these (star) squares; a Pawn hero may only capture diagonally onto these. */
+  victims?: Key[];
 }
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -39,10 +41,16 @@ export function coordsToKey(file: number, rank: number): Key | null {
 export function buildStarHuntFen(
   hero: { type: StarHuntHeroType; square: Key },
   guards: StarHuntGuard[],
+  victims: Key[] = [],
 ): string {
   const board: Array<Array<string | null>> = Array.from({ length: 8 }, () =>
     Array<string | null>(8).fill(null),
   );
+  for (const v of victims) {
+    const [vf, vr] = keyToCoords(v);
+    board[vr][vf] = 'p';
+  }
+
   const [hf, hr] = keyToCoords(hero.square);
   board[hr][hf] = hero.type.toUpperCase();
 
@@ -129,6 +137,7 @@ export function getHeroMoveSquares(
   hero: { type: StarHuntHeroType; square: Key },
   guards: StarHuntGuard[],
   remainingStars: Key[] = [],
+  victims: Key[] = [],
 ): Key[] {
   const guardSet = new Set<Key>(guards.map((g) => g.square));
   const starSet = new Set<Key>(remainingStars);
@@ -144,10 +153,11 @@ export function getHeroMoveSquares(
         if (twoUp && !guardSet.has(twoUp)) out.push(twoUp);
       }
     }
-    // Pawns capture diagonally forward (allow capturing stars on diagonal!)
+    // Pawns capture diagonally forward, but only when an enemy pawn stands there
+    const victimSet = new Set<Key>(victims);
     for (const df of [-1, 1]) {
       const diag = coordsToKey(sf + df, sr + 1);
-      if (diag && !guardSet.has(diag) && starSet.has(diag)) {
+      if (diag && !guardSet.has(diag) && starSet.has(diag) && victimSet.has(diag)) {
         out.push(diag);
       }
     }
@@ -244,6 +254,7 @@ export function findNextSafeHintSquare(
   hero: { type: StarHuntHeroType; square: Key },
   guards: StarHuntGuard[],
   remainingStars: Key[],
+  victims: Key[] = [],
 ): Key | null {
   if (remainingStars.length === 0) return null;
   const starSet = new Set(remainingStars);
@@ -254,7 +265,7 @@ export function findNextSafeHintSquare(
 
   while (queue.length > 0) {
     const curr = queue.shift()!;
-    const moves = getHeroMoveSquares({ type: hero.type, square: curr.sq }, guards, remainingStars);
+    const moves = getHeroMoveSquares({ type: hero.type, square: curr.sq }, guards, remainingStars, victims);
     for (const next of moves) {
       if (danger.has(next) || visited.has(next)) continue;
       const firstStep = curr.firstStep ?? next;
@@ -287,11 +298,12 @@ export const STAR_HUNT_LEVELS: StarHuntLevel[] = [
     id: 'sh-p2',
     titleIs: 'Peðið bítur á ská!',
     titleEn: 'Pawn Captures Diagonally!',
-    promptIs: 'Peð fer beint áfram en drepur á ská! Safnaðu stjörnunum!',
-    promptEn: 'Pawns march straight but capture diagonally! Grab the stars!',
+    promptIs: 'Peð fer beint áfram, en það drepur á ská – og aðeins ef það er svart peð á reitnum! Safnaðu stjörnunum!',
+    promptEn: 'Pawns march straight but only capture diagonally – and only when an enemy pawn is there! Grab the stars!',
     hero: { type: 'p', square: 'd2' },
     guards: [],
     stars: ['d4', 'e5', 'f6'],
+    victims: ['e5', 'f6'],
   },
   {
     id: 'sh-k0',

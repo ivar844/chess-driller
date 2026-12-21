@@ -6,7 +6,15 @@ import { Board } from '../components/Board';
 import { getLegalDests } from '../chessUtils';
 import { useLanguage, useText } from '../i18n';
 import { playKidsSound } from './kidsAudio';
-import { PIECE_VALUES } from './kidsChessHelpers';
+import {
+  applyPawnWarMove,
+  PAWN_WAR_START_FEN,
+  pawnWarDests,
+  pawnWarIsStuck,
+  pawnWarMoves,
+  pawnWarTurn,
+  type PawnWarMove,
+} from './pawnWar';
 
 export type BossModeId = 'queenRook' | 'ladder' | 'queen' | 'pawnWar';
 
@@ -63,9 +71,9 @@ export const BOSS_CONFIGS: BossConfig[] = [
     nameEn: 'Pawn War!',
     bossNameIs: 'Peðaherra Palli',
     bossNameEn: 'Pawn Boss Paul',
-    fen: '4k3/2ppppp1/8/8/8/8/2PPPPP1/4K3 w - - 0 1',
-    tipIs: 'Fyrstur til að koma peði alla leið upp á 8. röð vinnur!',
-    tipEn: 'First to march a Pawn all the way to the 8th rank wins!',
+    fen: PAWN_WAR_START_FEN,
+    tipIs: 'Engir kóngar! Fyrstur til að koma peði alla leið upp á 8. röð vinnur. Peð fer beint áfram en drepur aðeins á ská – og bara ef peð er þar. Ef þú kemst ekki áfram taparðu!',
+    tipEn: 'No kings! First to march a Pawn all the way to the 8th rank wins. Pawns move straight but only capture diagonally – and only if a pawn is there. If you cannot move, you lose!',
   },
 ];
 
@@ -95,25 +103,21 @@ function pickFriendlyBotMove(chess: Chess, mode: BossModeId): Move | null {
     return scored[0].move;
   }
 
-  // Pawn war: playful ~280-friendly bot
-  // Never miss promoting if directly available
-  const promo = moves.find((m) => Boolean(m.promotion));
-  if (promo) return promo;
+  return moves[0];
+}
+
+function pickPawnWarMove(fen: string): PawnWarMove | null {
+  const moves = pawnWarMoves(fen);
+  if (moves.length === 0) return null;
+
+  const winning = moves.find((m) => m.reachedEnd);
+  if (winning) return winning;
 
   const scored = moves.map((m) => {
     let score = Math.random() * 2.5;
-    if (m.captured) {
-      score += PIECE_VALUES[m.captured] * 2.2;
-    }
-    if (m.piece === 'p') {
-      // Encourage pushing pawns downward (lower rank number for Black)
-      const toRank = Number(m.to[1]);
-      score += (8 - toRank) * 0.7;
-    }
-    // Avoid moving King into the very front unless helpful
-    if (m.piece === 'k') {
-      score -= 0.6;
-    }
+    if (m.captured) score += 3;
+    // Black pawns move down the board: lower rank number = further along
+    score += (8 - Number(m.to[1])) * 0.7;
     return { move: m, score };
   });
   scored.sort((a, b) => b.score - a.score);
@@ -181,32 +185,106 @@ export function BossBattleGame({
 
   const dests = useMemo(() => {
     if (outcome !== 'playing' || botThinking) return new Map<Key, Key[]>();
+    if (modeId === 'pawnWar') {
+      if (pawnWarTurn(currentFen) !== 'w') return new Map<Key, Key[]>();
+      return pawnWarDests(currentFen);
+    }
     const chess = new Chess(currentFen);
     if (chess.turn() !== 'w') return new Map<Key, Key[]>();
     return getLegalDests(chess);
-  }, [currentFen, outcome, botThinking]);
+  }, [currentFen, outcome, botThinking, modeId]);
 
-  const handleMove = (from: Key, to: Key) => {
-    if (outcome !== 'playing' || botThinking) return;
-    const chess = new Chess(currentFen);
-    const move = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
-    if (!move) return;
+  const handlePawnWarMove = (from: Key, to: Key) => {
+    const result = applyPawnWarMove(currentFen, from, to);
+    if (!result) return;
 
-    const afterPlayerFen = chess.fen();
     setLastMove([from, to]);
+    setHistory((prev) => [...prev, result.fen]);
 
-    // Check Pawn War win (reaching 8th rank!)
-    if (modeId === 'pawnWar' && move.promotion) {
-      setHistory((prev) => [...prev, afterPlayerFen]);
+    if (result.move.reachedEnd) {
       setOutcome('win');
       playKidsSound('win', muted);
       setFeedback({
         kind: 'win',
         text: t('ÞÚ VANNST PEÐASTRÍÐIÐ!! 🎉👑 (+3 stjörnur!)', 'YOU WON THE PAWN WAR!! 🎉👑 (+3 stars!)'),
       });
-      onWinBoss(modeId);
+      onWinBoss('pawnWar');
       return;
     }
+
+    if (pawnWarIsStuck(result.fen)) {
+      setOutcome('win');
+      playKidsSound('win', muted);
+      setFeedback({
+        kind: 'win',
+        text: t(
+          'Stjórinn kemst ekki áfram – þú vannst! 🎉👑 (+3 stjörnur!)',
+          'The Boss is stuck – you win! 🎉👑 (+3 stars!)',
+        ),
+      });
+      onWinBoss('pawnWar');
+      return;
+    }
+
+    playKidsSound(result.move.captured ? 'capture' : 'move', muted);
+    setFeedback({ kind: 'neutral', text: t('Stjórinn hugsar...', 'Boss is thinking...') });
+    setBotThinking(true);
+
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      const reply = pickPawnWarMove(result.fen);
+      const botResult = reply ? applyPawnWarMove(result.fen, reply.from, reply.to) : null;
+      if (!reply || !botResult) {
+        setBotThinking(false);
+        return;
+      }
+      setHistory((prev) => [...prev, botResult.fen]);
+      setLastMove([reply.from, reply.to]);
+      setBotThinking(false);
+
+      if (reply.reachedEnd) {
+        setOutcome('lose');
+        playKidsSound('oops', muted);
+        setFeedback({
+          kind: 'oops',
+          text: t(
+            'Stjórinn náði fyrst á mark í þetta sinn! Ýttu á „Til baka“ eða „Spila aftur“!',
+            'The Boss reached the other side first this time! Tap Undo or Play again!',
+          ),
+        });
+        return;
+      }
+
+      if (pawnWarIsStuck(botResult.fen)) {
+        setOutcome('lose');
+        playKidsSound('oops', muted);
+        setFeedback({
+          kind: 'oops',
+          text: t(
+            'Þú kemst ekkert áfram – peðin þín eru föst! Ýttu á „Til baka“.',
+            'None of your pawns can move! Tap Undo to try again.',
+          ),
+        });
+        return;
+      }
+
+      playKidsSound(reply.captured ? 'capture' : 'move', muted);
+      setFeedback({ kind: 'neutral', text: t('Þú átt leik!', 'Your turn!') });
+    }, 480);
+  };
+
+  const handleMove = (from: Key, to: Key) => {
+    if (outcome !== 'playing' || botThinking) return;
+    if (modeId === 'pawnWar') {
+      handlePawnWarMove(from, to);
+      return;
+    }
+    const chess = new Chess(currentFen);
+    const move = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
+    if (!move) return;
+
+    const afterPlayerFen = chess.fen();
+    setLastMove([from, to]);
 
     if (chess.isCheckmate()) {
       setHistory((prev) => [...prev, afterPlayerFen]);
@@ -243,7 +321,7 @@ export function BossBattleGame({
     } else {
       setFeedback({
         kind: 'neutral',
-        text: t('Bossinn hugsar...', 'Boss is thinking...'),
+        text: t('Stjórinn hugsar...', 'Boss is thinking...'),
       });
     }
 
@@ -264,25 +342,12 @@ export function BossBattleGame({
       setLastMove([reply.from as Key, reply.to as Key]);
       setBotThinking(false);
 
-      if (modeId === 'pawnWar' && reply.promotion) {
-        setOutcome('lose');
-        playKidsSound('oops', muted);
-        setFeedback({
-          kind: 'oops',
-          text: t(
-            'Bossinn náði fyrst í mark í þetta sinn! Ýttu á „Til baka“ eða „Spila aftur“!',
-            'The Boss reached the other side first this time! Tap Undo or Play again!',
-          ),
-        });
-        return;
-      }
-
       if (botChess.isCheckmate()) {
         setOutcome('lose');
         playKidsSound('oops', muted);
         setFeedback({
           kind: 'oops',
-          text: t('Bossinn náði máti! Prófaðu aftur — þú tekur hann næst!', 'The Boss got checkmate! Try again — you’ve got this!'),
+          text: t('Stjórinn náði máti! Prófaðu aftur — þú tekur hann næst!', 'The Boss got checkmate! Try again — you’ve got this!'),
         });
         return;
       }
@@ -326,7 +391,7 @@ export function BossBattleGame({
     setLastMove(undefined);
     setHistory((prev) => {
       let nextLen = prev.length - 1;
-      while (nextLen > 1 && new Chess(prev[nextLen - 1]).turn() !== 'w') {
+      while (nextLen > 1 && prev[nextLen - 1].split(' ')[1] !== 'w') {
         nextLen -= 1;
       }
       return prev.slice(0, Math.max(1, nextLen));
@@ -346,7 +411,7 @@ export function BossBattleGame({
 
         <div className="kids-level-title">
           <span className="kids-level-badge">
-            {config.emoji} {t('Boss-bardagi', 'Boss Battle')} · 🏆 {bossWins[modeId]}
+            {config.emoji} {t('Stjórabardagi', 'Boss Battle')} · 🏆 {bossWins[modeId]}
           </span>
           <h2>{lang === 'en' ? config.nameEn : config.nameIs}</h2>
         </div>

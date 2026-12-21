@@ -24,13 +24,10 @@ import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { SettingsView } from './components/SettingsView';
 import { TacticsView } from './components/TacticsView';
 import { WelcomeScreen } from './components/WelcomeScreen';
-import { KidsApp } from './kids/KidsApp';
-import { loadKidsMode, saveKidsMode } from './kids/kidsStorage';
 
 type Tab = 'dashboard' | 'drill' | 'tactics' | 'explorer' | 'guide' | 'settings';
 
 export function App() {
-  const [kidsMode, setKidsMode] = useState<boolean>(loadKidsMode);
   const [profileState, setProfileState] = useState<{
     profiles: UserProfile[];
     activeProfileId: string;
@@ -108,15 +105,8 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = language;
-    if (!kidsMode) {
-      document.title = t('Skákbyrjanir', 'Opening Driller');
-    }
-  }, [language, t, kidsMode]);
-
-  const toggleKidsMode = (enabled: boolean) => {
-    saveKidsMode(enabled);
-    setKidsMode(enabled);
-  };
+    document.title = t('Skákbyrjanir', 'Opening Driller');
+  }, [language, t]);
 
   const changeLanguage = (value: Language) => {
     setLanguage(value);
@@ -473,15 +463,6 @@ export function App() {
               <BookOpen size={17} />
             </button>
           )}
-          <button
-            type="button"
-            className="kids-mode-launch-btn"
-            onClick={() => toggleKidsMode(true)}
-            title={t('Opna Skákævintýri (Krakkahamur)', 'Open Chess Adventure (Kids Mode)')}
-          >
-            <span>⭐</span>
-            <span className="kids-mode-launch-label">{t('Krakkahamur', 'Kids Mode')}</span>
-          </button>
           <ProfileSwitcher
             profiles={profiles}
             activeProfile={activeProfile}
@@ -746,14 +727,6 @@ export function App() {
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
-
-  if (kidsMode) {
-    return (
-      <LanguageContext.Provider value={language}>
-        <KidsApp onExitKidsMode={() => toggleKidsMode(false)} />
-      </LanguageContext.Provider>
-    );
-  }
 
   return <LanguageContext.Provider value={language}>{layout}</LanguageContext.Provider>;
 }

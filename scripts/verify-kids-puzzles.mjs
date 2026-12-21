@@ -334,7 +334,7 @@ for (const p of KIDS_LESSON_PUZZLES) {
         `golden-rules solution ${sol0} (${(sol0Score / 100).toFixed(2)}) far behind best ${bestLine.pv[0]} (${fmtScore(bestLine)})`,
       );
     }
-  } else if (p.packId === 'king-safety') {
+  } else if (p.packId === 'king-safety' || p.packId === 'scholars-mate') {
     if (sol0Score < -60) {
       fail(p.id, `king-safety solution ${sol0} leaves White losing (${(sol0Score / 100).toFixed(2)}, Black: ${blackReplyStr})`);
     }
@@ -393,7 +393,7 @@ for (const p of KIDS_LESSON_PUZZLES) {
       }
       const evAlt = await evaluate(cAlt.fen(), 12, 1);
       const altScore = -scoreToNum(evAlt.lines[0]);
-      const minAllowed = p.packId === 'golden-rules' || p.packId === 'king-safety' ? -60 : 180;
+      const minAllowed = p.packId === 'golden-rules' || p.packId === 'king-safety' || p.packId === 'scholars-mate' ? -60 : 180;
       if (altScore < minAllowed) {
         fail(
           p.id,
@@ -501,7 +501,7 @@ for (const lvl of STAR_HUNT_LEVELS) {
       break;
     }
     const rem = lvl.stars.filter((_, i) => (cur.mask & (1 << i)) !== 0);
-    for (const next of getHeroMoveSquares({ type: lvl.hero.type, square: cur.sq }, lvl.guards, rem)) {
+    for (const next of getHeroMoveSquares({ type: lvl.hero.type, square: cur.sq }, lvl.guards, rem, (lvl.victims ?? []).filter((v) => rem.includes(v)))) {
       if (danger.has(next)) continue;
       let nextMask = cur.mask;
       const idx = lvl.stars.indexOf(next);

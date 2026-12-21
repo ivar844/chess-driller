@@ -55,6 +55,7 @@ export function KidsPuzzleGame({
   const [puzzleIdx, setPuzzleIdx] = useState(initialIdx);
   const [randomPuzzle, setRandomPuzzle] = useState<KidsPuzzle | null>(null);
   const [randomSeq, setRandomSeq] = useState(1);
+  const [finished, setFinished] = useState(false);
 
   const puzzle = randomPuzzle ?? curated[puzzleIdx];
 
@@ -354,7 +355,14 @@ export function KidsPuzzleGame({
     }
     if (puzzleIdx < curated.length - 1) {
       startPuzzle(curated[puzzleIdx + 1], puzzleIdx + 1, false);
-    } else if (kind === 'free-food' || kind === 'save-piece') {
+    } else {
+      setFinished(true);
+    }
+  };
+
+  const keepPlayingRandom = () => {
+    setFinished(false);
+    if (kind === 'free-food' || kind === 'save-piece') {
       handleRandom();
     } else {
       startPuzzle(curated[0], 0, false);
@@ -384,6 +392,25 @@ export function KidsPuzzleGame({
       : kind === 'save-piece'
         ? { emoji: '🛡️', titleIs: 'Bjargaðu manninum!', titleEn: 'Save Your Piece!' }
         : { emoji: '👑', titleIs: 'Mát í 1!', titleEn: 'Mate in 1!' };
+
+  if (finished) {
+    return (
+      <div className="kids-game-screen">
+        <div className="kids-hero">
+          <h1>🎉 {t('Þú kláraðir allar þrautirnar!', 'You finished all the puzzles!')}</h1>
+          <p>{lang === 'en' ? headerMeta.titleEn : headerMeta.titleIs}</p>
+        </div>
+        <div className="kids-modal-actions">
+          <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={onBack}>
+            {t('Velja næsta verkefni', 'Pick the next activity')}
+          </button>
+          <button type="button" className="kids-btn kids-btn-soft" onClick={keepPlayingRandom}>
+            <Dices size={18} /> {t('Æfa meira (óvæntar þrautir)', 'Practise more (bonus puzzles)')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="kids-game-screen">

@@ -1,4 +1,4 @@
-import type { KidsBotId } from './KidsBotGame';
+import type { KidsBotId, KidsBotRecord } from './kidsBots';
 import type { KidsBeltId, KidsLessonPackId } from './lessonData';
 
 export interface KidSticker {
@@ -11,17 +11,17 @@ export interface KidSticker {
 
 export const KID_STICKERS: KidSticker[] = [
   { id: 'puppy', emoji: '🐶', nameIs: 'Hvolpur', nameEn: 'Puppy', starsRequired: 0 },
-  { id: 'fox', emoji: '🦊', nameIs: 'Refur', nameEn: 'Fox', starsRequired: 5 },
-  { id: 'lion', emoji: '🦁', nameIs: 'Ljón', nameEn: 'Lion', starsRequired: 10 },
-  { id: 'panda', emoji: '🐼', nameIs: 'Panda', nameEn: 'Panda', starsRequired: 15 },
-  { id: 'frog', emoji: '🐸', nameIs: 'Froskur', nameEn: 'Frog', starsRequired: 20 },
-  { id: 'owl', emoji: '🦉', nameIs: 'Ugla', nameEn: 'Owl', starsRequired: 25 },
-  { id: 'dino', emoji: '🦖', nameIs: 'Risaeðla', nameEn: 'T-Rex', starsRequired: 30 },
-  { id: 'unicorn', emoji: '🦄', nameIs: 'Einhyrningur', nameEn: 'Unicorn', starsRequired: 40 },
-  { id: 'octopus', emoji: '🐙', nameIs: 'Kolkrabbi', nameEn: 'Octopus', starsRequired: 50 },
-  { id: 'dragon', emoji: '🐉', nameIs: 'Dreki', nameEn: 'Dragon', starsRequired: 65 },
-  { id: 'rocket', emoji: '🚀', nameIs: 'Geimflaug', nameEn: 'Rocket', starsRequired: 80 },
-  { id: 'crown', emoji: '👑', nameIs: 'Skákmeistari', nameEn: 'Chess Master', starsRequired: 100 },
+  { id: 'fox', emoji: '🦊', nameIs: 'Refur', nameEn: 'Fox', starsRequired: 15 },
+  { id: 'lion', emoji: '🦁', nameIs: 'Ljón', nameEn: 'Lion', starsRequired: 30 },
+  { id: 'panda', emoji: '🐼', nameIs: 'Panda', nameEn: 'Panda', starsRequired: 50 },
+  { id: 'frog', emoji: '🐸', nameIs: 'Froskur', nameEn: 'Frog', starsRequired: 75 },
+  { id: 'owl', emoji: '🦉', nameIs: 'Ugla', nameEn: 'Owl', starsRequired: 100 },
+  { id: 'dino', emoji: '🦖', nameIs: 'Risaeðla', nameEn: 'T-Rex', starsRequired: 140 },
+  { id: 'unicorn', emoji: '🦄', nameIs: 'Einhyrningur', nameEn: 'Unicorn', starsRequired: 190 },
+  { id: 'octopus', emoji: '🐙', nameIs: 'Kolkrabbi', nameEn: 'Octopus', starsRequired: 250 },
+  { id: 'dragon', emoji: '🐉', nameIs: 'Dreki', nameEn: 'Dragon', starsRequired: 320 },
+  { id: 'rocket', emoji: '🚀', nameIs: 'Geimflaug', nameEn: 'Rocket', starsRequired: 400 },
+  { id: 'crown', emoji: '👑', nameIs: 'Skákmeistari', nameEn: 'Chess Master', starsRequired: 500 },
 ];
 
 export type KidsGameId =
@@ -32,6 +32,8 @@ export type KidsGameId =
   | 'boss'
   | 'opening-coach'
   | 'bots'
+  | 'bots-challenge'
+  | 'adventure-boss'
   | `lesson:${KidsLessonPackId}`
   | `exam:${KidsBeltId}`;
 
@@ -45,6 +47,7 @@ export interface KidsProgress {
   completedSavePiece: string[];
   completedMateIn1: string[];
   completedLessons: string[];
+  adventureDone: string[];
   earnedBelts: KidsBeltId[];
   openingCoachWins: number;
   bossWins: {
@@ -54,19 +57,21 @@ export interface KidsProgress {
     pawnWar: number;
   };
   botWins: Record<KidsBotId, number>;
+  botRecords: Record<KidsBotId, KidsBotRecord>;
   bestStreak: number;
 }
 
 const KIDS_STORAGE_KEY = 'skak-aevintyri:v1';
-const KIDS_MODE_KEY = 'chess-driller:kids-mode';
+export const DEFAULT_KIDS_PROFILE_ID = 'default';
 
-const DEFAULT_BOT_WINS: Record<KidsBotId, number> = {
-  palli: 0,
-  runa: 0,
-  benni: 0,
-  halla: 0,
-  mani: 0,
-};
+// The first profile keeps the original key so existing progress is not lost.
+function progressKey(profileId: string): string {
+  return profileId === DEFAULT_KIDS_PROFILE_ID ? KIDS_STORAGE_KEY : `${KIDS_STORAGE_KEY}:${profileId}`;
+}
+
+const DEFAULT_BOT_WINS: Record<KidsBotId, number> = {};
+
+const DEFAULT_BOT_RECORDS: Record<KidsBotId, KidsBotRecord> = {};
 
 const DEFAULT_PROGRESS: KidsProgress = {
   stars: 0,
@@ -78,6 +83,7 @@ const DEFAULT_PROGRESS: KidsProgress = {
   completedSavePiece: [],
   completedMateIn1: [],
   completedLessons: [],
+  adventureDone: [],
   earnedBelts: [],
   openingCoachWins: 0,
   bossWins: {
@@ -87,49 +93,19 @@ const DEFAULT_PROGRESS: KidsProgress = {
     pawnWar: 0,
   },
   botWins: { ...DEFAULT_BOT_WINS },
+  botRecords: { ...DEFAULT_BOT_RECORDS },
   bestStreak: 0,
 };
 
-export function loadKidsMode(): boolean {
+export function loadKidsProgress(profileId: string): KidsProgress {
   try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'kids' || window.location.hash === '#kids') {
-      return true;
-    }
-    return window.localStorage.getItem(KIDS_MODE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function saveKidsMode(enabled: boolean): void {
-  try {
-    if (enabled) {
-      window.localStorage.setItem(KIDS_MODE_KEY, '1');
-    } else {
-      window.localStorage.removeItem(KIDS_MODE_KEY);
-      if (window.location.hash === '#kids') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('mode') === 'kids') {
-        url.searchParams.delete('mode');
-        window.history.replaceState(null, '', url.toString());
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function loadKidsProgress(): KidsProgress {
-  try {
-    const raw = window.localStorage.getItem(KIDS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(progressKey(profileId));
     if (!raw) {
       return {
         ...DEFAULT_PROGRESS,
         bossWins: { ...DEFAULT_PROGRESS.bossWins },
         botWins: { ...DEFAULT_BOT_WINS },
+        botRecords: { ...DEFAULT_BOT_RECORDS },
       };
     }
     const parsed = JSON.parse(raw) as Partial<KidsProgress>;
@@ -143,6 +119,7 @@ export function loadKidsProgress(): KidsProgress {
       completedSavePiece: Array.isArray(parsed.completedSavePiece) ? parsed.completedSavePiece : [],
       completedMateIn1: Array.isArray(parsed.completedMateIn1) ? parsed.completedMateIn1 : [],
       completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
+      adventureDone: Array.isArray(parsed.adventureDone) ? parsed.adventureDone : [],
       earnedBelts: Array.isArray(parsed.earnedBelts) ? parsed.earnedBelts : [],
       openingCoachWins: typeof parsed.openingCoachWins === 'number' ? parsed.openingCoachWins : 0,
       bossWins: {
@@ -153,19 +130,32 @@ export function loadKidsProgress(): KidsProgress {
         ...DEFAULT_BOT_WINS,
         ...(parsed.botWins ?? {}),
       },
+      botRecords: {
+        ...DEFAULT_BOT_RECORDS,
+        ...(parsed.botRecords ?? {}),
+      },
     };
   } catch {
     return {
       ...DEFAULT_PROGRESS,
       bossWins: { ...DEFAULT_PROGRESS.bossWins },
       botWins: { ...DEFAULT_BOT_WINS },
+      botRecords: { ...DEFAULT_BOT_RECORDS },
     };
   }
 }
 
-export function saveKidsProgress(progress: KidsProgress): void {
+export function saveKidsProgress(profileId: string, progress: KidsProgress): void {
   try {
-    window.localStorage.setItem(KIDS_STORAGE_KEY, JSON.stringify(progress));
+    window.localStorage.setItem(progressKey(profileId), JSON.stringify(progress));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function deleteKidsProgress(profileId: string): void {
+  try {
+    window.localStorage.removeItem(progressKey(profileId));
   } catch {
     // ignore storage errors
   }

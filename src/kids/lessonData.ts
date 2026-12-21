@@ -1,10 +1,12 @@
 import type { Key } from 'chessground/types';
+import { EXTRA_LESSON_PUZZLES } from './lessonDataExtra';
 
 export type KidsBeltId = 1 | 2 | 3 | 4;
 
 export type KidsLessonPackId =
   | 'golden-rules'
   | 'king-safety'
+  | 'scholars-mate'
   | 'good-trades'
   | 'forks'
   | 'pins-skewers'
@@ -74,6 +76,16 @@ export const LESSON_PACKS: KidsLessonPackMeta[] = [
     descEn: 'Spot the opponent’s threat — make luft for your King and defend!',
   },
   {
+    id: 'scholars-mate',
+    belt: 2,
+    emoji: '🛡️',
+    colorClass: 'card-pink',
+    titleIs: 'Vörn gegn skólamáti',
+    titleEn: 'Stop Scholar’s Mate',
+    descIs: 'Lærðu að verjast fjögurra leikja mátinu — drottningin og biskupinn ráðast á f2!',
+    descEn: 'Learn to defend against the 4-move mate — Queen and Bishop attack f2!',
+  },
+  {
     id: 'good-trades',
     belt: 2,
     emoji: '⚖️',
@@ -125,7 +137,7 @@ export const LESSON_PACKS: KidsLessonPackMeta[] = [
   },
 ];
 
-export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [
+const BASE_LESSON_PUZZLES: KidsLessonPuzzle[] = [
   // =========================================================================
   // STIG 2 — GULLNU REGLURNAR (Opening principles — verified with Stockfish)
   // =========================================================================
@@ -350,6 +362,66 @@ export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [
     hintEn: 'Your Bishop looks right into the corner and can capture the checking Rook!',
     explainIs: 'Glæsilegt! Besta vörnin gegn skák er oft að drepa manninn sem skákar — hér með biskupnum!',
     explainEn: 'Awesome! The best defense against check is often capturing the checking piece — here with your Bishop!',
+  },
+  {
+    id: 'sm-1',
+    packId: 'scholars-mate',
+    belt: 2,
+    fen: 'rnbqk1nr/pppp1ppp/8/2b1p3/2B1P3/3P4/PPP2PPP/RNBQK1NR b KQkq - 0 3',
+    setupMoveUci: 'd8h4',
+    solutionUci: ['d1e2'],
+    acceptedFirstMoves: ['d1e2', 'd1d2', 'd1f3', 'g2g3'],
+    allowEqualAlternatives: true,
+    threatArrows: [
+      ['h4', 'f2'],
+      ['c5', 'f2'],
+    ],
+    titleIs: 'Drottning og biskup ráðast á peðið!',
+    titleEn: 'Queen and Bishop attack the pawn!',
+    promptIs: 'Svarta drottningin og biskupinn miða báðir á peðið við kónginn þinn — þeir hóta máti! Stöðvaðu það!',
+    promptEn: 'Black’s Queen and Bishop both aim at the pawn next to your King — they threaten checkmate! Stop it!',
+    hintIs: 'Riddarinn hjálpar ekki hér! Drottningin þín getur varið peðið.',
+    hintEn: 'The Knight does not help here! Your own Queen can defend the pawn.',
+    explainIs: 'Vel gert! Drottningin ver peðið við kónginn og mátið er úr sögunni.',
+    explainEn: 'Well done! Your Queen defends the pawn next to your King and the mate is gone.',
+  },
+  {
+    id: 'sm-2',
+    packId: 'scholars-mate',
+    belt: 2,
+    fen: 'rnbqk1nr/pppp1ppp/8/2b1p3/2B1P3/2N5/PPPP1PPP/R1BQK1NR b KQkq - 0 3',
+    setupMoveUci: 'd8f6',
+    solutionUci: ['g1f3'],
+    acceptedFirstMoves: ['g1f3', 'd1e2', 'd1f3'],
+    threatArrows: [
+      ['f6', 'f2'],
+      ['c5', 'f2'],
+    ],
+    titleIs: 'Drottningin kemur út!',
+    titleEn: 'The Queen comes out!',
+    promptIs: 'Drottning og biskup miða aftur á peðið við kónginn. Finndu leik sem ver það!',
+    promptEn: 'Queen and Bishop aim at the pawn next to your King again. Find a move that defends it!',
+    hintIs: 'Riddarinn á kóngsvæng eða drottningin þín getur varið peðið.',
+    hintEn: 'Your kingside Knight or your own Queen can defend the pawn.',
+    explainIs: 'Flott! Peðið er varið og árásin er búin. Skólamát gengur ekki þegar þú passar peðið við kónginn!',
+    explainEn: 'Great! The pawn is defended and the attack is over. Scholar’s Mate fails when you watch the pawn next to your King!',
+  },
+  {
+    id: 'sm-3',
+    packId: 'scholars-mate',
+    belt: 2,
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+    setupMoveUci: 'd8h4',
+    solutionUci: ['f3h4'],
+    threatArrows: [['h4', 'f2']],
+    titleIs: 'Drottningin kom of snemma!',
+    titleEn: 'The Queen came out too early!',
+    promptIs: 'Svarta drottningin hótar peðinu við kónginn þinn — en er hún örugg á kantinum? Refsaðu henni!',
+    promptEn: 'Black’s Queen threatens the pawn next to your King — but is she safe out on the edge? Punish her!',
+    hintIs: 'Riddarinn þinn horfir beint á drottninguna!',
+    hintEn: 'Your Knight looks right at the Queen!',
+    explainIs: 'Snilld! Riddarinn drepur drottninguna — ókeypis! Þess vegna er gott að koma riddaranum snemma út.',
+    explainEn: 'Brilliant! The Knight captures the Queen — for free! That’s why developing your Knight early is great.',
   },
 
   // =========================================================================
@@ -816,15 +888,15 @@ export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [
     packId: 'mixed-master',
     belt: 4,
     fen: '3r2k1/ppq2ppp/8/1Qb5/8/5B1P/PP3PP1/3R2K1 w - - 0 1',
-    solutionUci: ['d1d8'],
+    solutionUci: ['d1d8', 'c7d8', 'b5c5'],
     titleIs: 'Meistaraþraut 1',
     titleEn: 'Master Puzzle 1',
-    promptIs: 'Svarta drottningin er ofhlaðin við að verja tvo staði í einu — finndu meistaraleikinn!',
-    promptEn: 'Black’s Queen is overloaded defending two things at once — find the master move!',
-    hintIs: 'Skiptu fyrst á hrókum efst á borðinu með skák — þá neyðist svarta drottningin til að sleppa biskupnum!',
-    hintEn: 'Capture Black’s Rook on the back rank with check — Black’s Queen is dragged away from guarding the Bishop!',
-    explainIs: 'MEISTARALEIKUR!! Svarta drottningin gat ekki varið bæði efstu röðina og biskupinn — þú vinnur heilan biskup!',
-    explainEn: 'MASTER MOVE!! Deflection! Black’s Queen couldn’t guard both the back rank and the Bishop, so you win a full Bishop!',
+    promptIs: 'Svarta drottningin er ofhlaðin við að verja tvo staði í einu — finndu tvo leiki í röð sem vinna mann!',
+    promptEn: 'Black’s Queen is overloaded defending two things at once — find two moves in a row that win a piece!',
+    hintIs: 'Byrjaðu á að drepa svarta hrókinn efst á borðinu með skák. Svarta drottningin neyðist til að drepa til baka — sjáðu þá hvað hún var að verja!',
+    hintEn: 'Start by capturing Black’s Rook on the back rank with check. Black’s Queen has to recapture — then look at what she was guarding!',
+    explainIs: 'MEISTARALEIKUR!! Svarta drottningin gat ekki bæði drepið hrókinn og varið biskupinn — þú vinnur heilan biskup!',
+    explainEn: 'MASTER MOVE!! Deflection! Black’s Queen had to recapture the Rook and could no longer guard the Bishop, so you win a full Bishop!',
   },
   {
     id: 'mm-2',
@@ -906,6 +978,8 @@ export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [
     explainEn: 'MASTERPIECE!! A discovered attack with check — Black must answer the check and loses the Queen!',
   },
 ];
+
+export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [...BASE_LESSON_PUZZLES, ...EXTRA_LESSON_PUZZLES];
 
 export function getLessonsForPack(packId: KidsLessonPackId): KidsLessonPuzzle[] {
   return KIDS_LESSON_PUZZLES.filter((p) => p.packId === packId);

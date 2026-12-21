@@ -78,14 +78,19 @@ export function StarHuntGame({
     [level.hero.type, heroSquare],
   );
 
-  const fen = useMemo(() => buildStarHuntFen(hero, level.guards), [hero, level.guards]);
+  const activeVictims = useMemo(
+    () => (level.victims ?? []).filter((v) => remainingStars.includes(v)),
+    [level.victims, remainingStars],
+  );
+
+  const fen = useMemo(() => buildStarHuntFen(hero, level.guards, activeVictims), [hero, level.guards, activeVictims]);
 
   const dests = useMemo(() => {
     const map = new Map<Key, Key[]>();
     if (won) return map;
-    map.set(heroSquare, getHeroMoveSquares(hero, level.guards, remainingStars));
+    map.set(heroSquare, getHeroMoveSquares(hero, level.guards, remainingStars, activeVictims));
     return map;
-  }, [hero, heroSquare, level.guards, remainingStars, won]);
+  }, [hero, heroSquare, level.guards, remainingStars, activeVictims, won]);
 
   const shapes = useMemo<DrawShape[]>(() => {
     const list: DrawShape[] = [];
@@ -99,13 +104,13 @@ export function StarHuntGame({
       }
     }
     if (hintLevel >= 2 && !won) {
-      const nextSafe = findNextSafeHintSquare(hero, level.guards, remainingStars);
+      const nextSafe = findNextSafeHintSquare(hero, level.guards, remainingStars, activeVictims);
       if (nextSafe) {
         list.push({ orig: heroSquare, dest: nextSafe, brush: 'green' });
       }
     }
     return list;
-  }, [dangerArrow, hintLevel, hero, heroSquare, level.guards, remainingStars, won]);
+  }, [dangerArrow, hintLevel, hero, heroSquare, level.guards, remainingStars, activeVictims, won]);
 
   const handleMove = (from: Key, to: Key) => {
     if (won || from !== heroSquare) return;
@@ -159,6 +164,7 @@ export function StarHuntGame({
       { type: level.hero.type, square: to },
       level.guards,
       nextStars,
+      (level.victims ?? []).filter((v) => nextStars.includes(v)),
     );
     if (!nextHint) {
       playKidsSound('oops', muted);
@@ -191,7 +197,7 @@ export function StarHuntGame({
   const handleHint = () => {
     if (won) return;
     setDangerArrow(null);
-    const nextSafe = findNextSafeHintSquare(hero, level.guards, remainingStars);
+    const nextSafe = findNextSafeHintSquare(hero, level.guards, remainingStars, activeVictims);
     if (!nextSafe) {
       setFeedback({
         kind: 'oops',
