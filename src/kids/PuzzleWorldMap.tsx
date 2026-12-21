@@ -16,15 +16,17 @@ import './kids.css';
 interface PuzzleWorldMapProps {
   progress: KidsProgress;
   avatarEmoji: string;
+  playerName?: string;
   onPlay: (world: PuzzleWorld) => void;
   onEquip: (outfit: Outfit | null) => void;
   onBack: () => void;
 }
 
-export function PuzzleWorldMap({ progress, avatarEmoji, onPlay, onEquip, onBack }: PuzzleWorldMapProps) {
+export function PuzzleWorldMap({ progress, avatarEmoji, playerName, onPlay, onEquip, onBack }: PuzzleWorldMapProps) {
   const t = useText();
   const lang = useLanguage();
   const equipped = getEquippedOutfit(progress);
+  const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
 
   return (
     <div className="kids-hub">
@@ -33,7 +35,7 @@ export function PuzzleWorldMap({ progress, avatarEmoji, onPlay, onEquip, onBack 
       </button>
       <div className="kids-hero">
         <h1>🧭 {t('Þrautaheimar', 'Puzzle Worlds')}</h1>
-        <p>{t('Veldu búning, farðu inn í heim og leystu þrautirnar skref fyrir skref!', 'Pick an outfit, step into a world and solve the puzzles one step at a time!')}</p>
+        <p>{t(`Veldu búning${nameSuffix}, farðu inn í heim og leystu þrautirnar skref fyrir skref!`, `Pick an outfit${nameSuffix}, step into a world and solve the puzzles one step at a time!`)}</p>
       </div>
 
       <div className="kids-hero-panel">

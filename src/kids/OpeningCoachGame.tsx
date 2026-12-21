@@ -17,6 +17,7 @@ import {
 
 interface OpeningCoachGameProps {
   wins: number;
+  playerName?: string;
   muted: boolean;
   onCompleteGoal: () => void;
   onBack: () => void;
@@ -305,11 +306,13 @@ const INITIAL_ENTRY: HistoryEntry = {
 
 export function OpeningCoachGame({
   wins,
+  playerName,
   muted,
   onCompleteGoal,
   onBack,
 }: OpeningCoachGameProps) {
   const t = useText();
+  const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
 
   const [history, setHistory] = useState<HistoryEntry[]>([INITIAL_ENTRY]);
   const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
@@ -578,8 +581,8 @@ export function OpeningCoachGame({
       coachMsg = {
         kind: 'win',
         text: t(
-          'MEISTARABYRJUN!! Þú náðir ÖLLUM 5 gullnu reglunum hratt og án þess að tapa liði! (+3 ⭐) Haltu endilega áfram að tefla!',
-          'MASTER OPENING!! You nailed ALL 5 Golden Rules cleanly without losing material! (+3 ⭐) Keep playing if you like!',
+          `MEISTARABYRJUN${nameSuffix}!! Þú náðir ÖLLUM 5 gullnu reglunum hratt og án þess að tapa liði! (+3 ⭐) Haltu endilega áfram að tefla!`,
+          `MASTER OPENING${nameSuffix}!! You nailed ALL 5 Golden Rules cleanly without losing material! (+3 ⭐) Keep playing if you like!`,
         ),
       };
     } else if (nextRules.allChecklistDone && !goalAwarded && !nextRules.materialHealthy) {

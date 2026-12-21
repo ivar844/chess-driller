@@ -23,6 +23,7 @@ interface KidsLessonGameProps {
   packTitleIs: string;
   packTitleEn: string;
   completedIds: string[];
+  playerName?: string;
   muted: boolean;
   examConfig?: BeltExamConfig;
   onSolved: (puzzleId: string, firstTime: boolean, streak: number) => void;
@@ -42,6 +43,7 @@ export function KidsLessonGame({
   packTitleIs,
   packTitleEn,
   completedIds,
+  playerName,
   muted,
   examConfig,
   onSolved,
@@ -226,12 +228,13 @@ export function KidsLessonGame({
       !examConfig && firstTime && puzzles.every((p) => p.id === puzzle.id || completedIds.includes(p.id));
     setPackComplete(completesPack);
 
+    const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
     setFeedback({
       kind: 'win',
       text: completesPack
         ? `${lang === 'en' ? puzzle.explainEn : puzzle.explainIs} ${t(
-            '🏆 Þú hefur lokið öllum þrautunum í þessum pakka!',
-            '🏆 You have finished every puzzle in this pack!',
+            `🏆 Frábært${nameSuffix}! Þú hefur lokið öllum þrautunum í þessum pakka!`,
+            `🏆 Awesome${nameSuffix}! You have finished every puzzle in this pack!`,
           )}`
         : lang === 'en'
           ? puzzle.explainEn

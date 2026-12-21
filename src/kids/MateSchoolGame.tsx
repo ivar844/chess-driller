@@ -161,6 +161,7 @@ type Outcome = 'playing' | 'win' | 'stalemate' | 'lost';
 interface MateSchoolGameProps {
   initialMode?: MateSchoolModeId;
   unlockAll?: boolean;
+  playerName?: string;
   wins: Record<MateSchoolModeId, number>;
   muted: boolean;
   onWin: (mode: MateSchoolModeId) => void;
@@ -185,9 +186,10 @@ function isModeUnlocked(id: MateSchoolModeId, wins: Record<MateSchoolModeId, num
   return (wins[MODE_ORDER[index - 1]] ?? 0) > 0;
 }
 
-export function MateSchoolGame({ initialMode = 'ladder', unlockAll = false, wins, muted, onWin, onBack }: MateSchoolGameProps) {
+export function MateSchoolGame({ initialMode = 'ladder', unlockAll = false, playerName, wins, muted, onWin, onBack }: MateSchoolGameProps) {
   const t = useText();
   const lang = useLanguage();
+  const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
 
   const [modeId, setModeId] = useState<MateSchoolModeId>(() => (isModeUnlocked(initialMode, wins, unlockAll) ? initialMode : 'ladder'));
   const config = MATE_SCHOOL_CONFIGS.find((c) => c.id === modeId) ?? MATE_SCHOOL_CONFIGS[0];
@@ -282,7 +284,7 @@ export function MateSchoolGame({ initialMode = 'ladder', unlockAll = false, wins
       playKidsSound('win', muted);
       setFeedback({
         kind: 'win',
-        text: t('SKÁKMÁT!! Þú mátaðir kónginn! 🎉🏆', 'CHECKMATE!! You mated the King! 🎉🏆'),
+        text: t(`SKÁKMÁT${nameSuffix}!! Þú mátaðir kónginn! 🎉🏆`, `CHECKMATE${nameSuffix}!! You mated the King! 🎉🏆`),
       });
       onWin(modeId);
       return;

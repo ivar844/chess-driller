@@ -128,6 +128,7 @@ function pickPawnWarMove(fen: string): PawnWarMove | null {
 
 interface BossBattleGameProps {
   bossWins: { queenRook: number; ladder: number; queen: number; pawnWar: number };
+  playerName?: string;
   muted: boolean;
   onWinBoss: (mode: BossModeId) => void;
   onBack: () => void;
@@ -135,12 +136,14 @@ interface BossBattleGameProps {
 
 export function BossBattleGame({
   bossWins,
+  playerName,
   muted,
   onWinBoss,
   onBack,
 }: BossBattleGameProps) {
   const t = useText();
   const lang = useLanguage();
+  const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
 
   const [modeId, setModeId] = useState<BossModeId>('queenRook');
   const config = BOSS_CONFIGS.find((c) => c.id === modeId) ?? BOSS_CONFIGS[0];
@@ -206,7 +209,7 @@ export function BossBattleGame({
       playKidsSound('win', muted);
       setFeedback({
         kind: 'win',
-        text: t('ÞÚ VANNST PEÐASTRÍÐIÐ!! 🎉👑 (+3 stjörnur!)', 'YOU WON THE PAWN WAR!! 🎉👑 (+3 stars!)'),
+        text: t(`ÞÚ VANNST PEÐASTRÍÐIÐ${nameSuffix}!! 🎉👑 (+3 stjörnur!)`, `YOU WON THE PAWN WAR${nameSuffix}!! 🎉👑 (+3 stars!)`),
       });
       onWinBoss('pawnWar');
       return;
@@ -292,7 +295,7 @@ export function BossBattleGame({
       playKidsSound('win', muted);
       setFeedback({
         kind: 'win',
-        text: t('SKÁKMÁT!! ÞÚ SIGRAÐIR BOSSINN!! 🎉🏆 (+3 stjörnur!)', 'CHECKMATE!! YOU BEAT THE BOSS!! 🎉🏆 (+3 stars!)'),
+        text: t(`SKÁKMÁT${nameSuffix}!! ÞÚ SIGRAÐIR BOSSINN!! 🎉🏆 (+3 stjörnur!)`, `CHECKMATE${nameSuffix}!! YOU BEAT THE BOSS!! 🎉🏆 (+3 stars!)`),
       });
       onWinBoss(modeId);
       return;

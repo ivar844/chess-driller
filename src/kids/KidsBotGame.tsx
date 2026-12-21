@@ -8,7 +8,7 @@ import { getLegalDests } from '../chessUtils';
 import { createStockfishWorker, type ChessEngine } from '../engine/stockfishWorker';
 import { useLanguage, useText } from '../i18n';
 import { chooseBotMove, pickHeuristicMove } from './botBrain';
-import { BOT_MOODS, getBotReaction, type BotEvent } from './botTaunts';
+import { BOT_MOODS, getBigCaptureFeedback, getBotReaction, type BotEvent } from './botTaunts';
 import { playKidsSound } from './kidsAudio';
 import { getKidsVariant, KIDS_VARIANTS, type KidsVariantId } from './kidsVariants';
 import { MiniVariantGame } from './MiniVariantGame';
@@ -43,6 +43,7 @@ interface KidsBotGameProps {
   botWins: Record<KidsBotId, number>;
   botRecords: Record<KidsBotId, KidsBotRecord>;
   initialBotId?: KidsBotId;
+  playerName?: string;
   muted: boolean;
   onWinBot: (botId: KidsBotId) => void;
   onChallengeResult: (botId: KidsBotId, result: KidsBotResult) => void;
@@ -109,6 +110,7 @@ export function KidsBotGame({
   botWins,
   botRecords,
   initialBotId = 'runa',
+  playerName,
   muted,
   onWinBot,
   onChallengeResult,
@@ -176,9 +178,15 @@ export function KidsBotGame({
   }, []);
 
   const say = (profile: KidsBotProfile, event: BotEvent) => {
-    setSpeech(getBotReaction(event, profile.temperament, lang === 'en' ? 'en' : 'is'));
+    setSpeech(getBotReaction(event, profile, lang === 'en' ? 'en' : 'is', playerName));
     setMood(BOT_MOODS[event]);
   };
+
+  const bossIntroSpeech = useMemo(
+    () => getBotReaction('start', bot, lang === 'en' ? 'en' : 'is', playerName),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bot.id, lang, playerName],
+  );
 
   const recordChallenge = (result: KidsBotResult) => {
     if (!isChallenge || recordedRef.current) return;
@@ -193,7 +201,12 @@ export function KidsBotGame({
     }
   };
 
-  const triggerBotTurn = (fenForBot: string, activeBot: KidsBotProfile, side: 'w' | 'b') => {
+  const triggerBotTurn = (
+    fenForBot: string,
+    activeBot: KidsBotProfile,
+    side: 'w' | 'b',
+    keepPlayerReaction = false,
+  ) => {
     setBotThinking(true);
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -262,19 +275,22 @@ export function KidsBotGame({
 
       if (botChess.inCheck()) {
         say(activeBot, 'botCheck');
-      } else if (applied.captured && Math.random() < 0.7) {
+      } else if (applied.captured === 'q' || applied.captured === 'r') {
+        say(activeBot, 'gotBig');
+      } else if (applied.captured && !keepPlayerReaction && Math.random() < 0.75) {
         say(activeBot, 'gotPiece');
-      } else if (Math.random() < 0.3) {
+      } else if (!keepPlayerReaction && Math.random() < 0.65) {
         say(activeBot, 'idle');
       }
 
       playKidsSound(applied.captured ? 'capture' : 'move', muted);
       if (botChess.turn() === side) {
+        const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
         setFeedback({
           kind: 'neutral',
           text: botChess.inCheck()
-            ? t('SKÁK!! Bjargaðu kónginum þínum!', 'CHECK!! Save your King!')
-            : t('Þú átt leik!', 'Your turn!'),
+            ? t(`SKÁK${nameSuffix}!! Bjargaðu kónginum þínum!`, `CHECK${nameSuffix}!! Save your King!`)
+            : t(`Þú átt leik${nameSuffix}!`, `Your turn${nameSuffix}!`),
         });
       }
     };
@@ -315,7 +331,7 @@ export function KidsBotGame({
     setOutcome('playing');
     setBotThinking(false);
     setMood(null);
-    setSpeech(getBotReaction('start', nextBot.temperament, lang === 'en' ? 'en' : 'is'));
+    setSpeech(getBotReaction('start', nextBot, lang === 'en' ? 'en' : 'is', playerName));
     setFeedback({
       kind: 'neutral',
       text: lang === 'en' ? nextBot.descEn : nextBot.descIs,
@@ -388,6 +404,7 @@ export function KidsBotGame({
     setMood(null);
 
     if (nextChess.isCheckmate()) {
+      const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
       setHistory((prev) => [...prev, afterFen]);
       setOutcome('win');
       say(bot, 'botLose');
@@ -395,8 +412,8 @@ export function KidsBotGame({
       setFeedback({
         kind: 'win',
         text: t(
-          `ÞÚ VANNST ${bot.nameIs.toUpperCase()}!! 🎉👑`,
-          `YOU BEAT ${bot.nameEn.toUpperCase()}!! 🎉👑`,
+          `ÞÚ VANNST ${bot.nameIs.toUpperCase()}${nameSuffix}!! 🎉👑`,
+          `YOU BEAT ${bot.nameEn.toUpperCase()}${nameSuffix}!! 🎉👑`,
         ),
       });
       if (isChallenge) {
@@ -446,19 +463,37 @@ export function KidsBotGame({
       }
     }
 
+    let keepPlayerReaction = false;
+    let captureFeedback: { kind: 'neutral' | 'good'; text: string } = {
+      kind: 'neutral',
+      text: t(`${bot.nameIs} hugsar...`, `${bot.nameEn} is thinking...`),
+    };
+
     if (move.captured) {
-      const big = move.captured === 'q' || move.captured === 'r';
-      say(bot, big ? 'lostBig' : 'lostPiece');
+      keepPlayerReaction = true;
+      if (move.captured === 'q') {
+        say(bot, 'lostQueen');
+        captureFeedback = {
+          kind: 'good',
+          text: getBigCaptureFeedback('q', lang === 'en' ? 'en' : 'is', playerName),
+        };
+      } else if (move.captured === 'r') {
+        say(bot, 'lostRook');
+        captureFeedback = {
+          kind: 'good',
+          text: getBigCaptureFeedback('r', lang === 'en' ? 'en' : 'is', playerName),
+        };
+      } else {
+        say(bot, 'lostPiece');
+      }
     } else if (nextChess.inCheck()) {
+      keepPlayerReaction = true;
       say(bot, 'playerCheck');
     }
 
     playKidsSound(move.captured ? 'capture' : 'move', muted);
-    setFeedback({
-      kind: 'neutral',
-      text: t(`${bot.nameIs} hugsar...`, `${bot.nameEn} is thinking...`),
-    });
-    triggerBotTurn(afterFen, bot, playerSide);
+    setFeedback(captureFeedback);
+    triggerBotTurn(afterFen, bot, playerSide, keepPlayerReaction);
   };
 
   const handleContinueAfterBlunder = () => {
@@ -570,7 +605,7 @@ export function KidsBotGame({
         </div>
         <div className="kids-bot-stage">
           <div className="kids-bot-avatar">{bot.emoji}</div>
-          <div className="kids-bot-bubble">{getBotReaction('start', bot.temperament, lang === 'en' ? 'en' : 'is')}</div>
+          <div className="kids-bot-bubble">{bossIntroSpeech}</div>
         </div>
         <div className="kids-feedback-pill neutral">
           <span>
@@ -658,6 +693,7 @@ export function KidsBotGame({
         key={`${variant.mini}-${bot.id}`}
         gameId={variant.mini}
         bot={bot}
+        playerName={playerName}
         isChallenge={isChallenge}
         record={botRecords[bot.id] ?? EMPTY_BOT_RECORD}
         muted={muted}

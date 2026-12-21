@@ -216,6 +216,9 @@ for (const p of KIDS_LESSON_PUZZLES) {
   }
 
   const startFen = c.fen();
+  if (c.inCheck()) {
+    fail(p.id, `Puzzle starts in check! (${startFen})`);
+  }
   if (c.turn() !== 'w') {
     fail(p.id, `Expected White to move after setup, got ${c.turn()}`);
     continue;
@@ -416,6 +419,7 @@ for (const p of FREE_FOOD_PUZZLES) {
   if (!check.isFree) fail(p.id, `Hint ${p.hintFrom}${p.hintTo} is not a free capture!`);
 
   const c = new Chess(p.fen);
+  if (c.inCheck()) fail(p.id, `Puzzle starts in check!`);
   const mv = applyUci(c, `${p.hintFrom}${p.hintTo}`);
   if (!mv) {
     fail(p.id, `Illegal hint ${p.hintFrom}${p.hintTo}`);
@@ -452,6 +456,7 @@ for (const p of SAVE_PIECE_PUZZLES) {
     fail(p.id, `Save-piece puzzle has missed Mate in 1 (${evStart.lines[0].pv[0]})!`);
   }
   const c = new Chess(p.fen);
+  if (c.inCheck()) fail(p.id, `Puzzle starts in check!`);
   const mv = applyUci(c, `${p.hintFrom}${p.hintTo}`);
   if (!mv) {
     fail(p.id, `Illegal hint ${p.hintFrom}${p.hintTo}`);
@@ -476,6 +481,7 @@ for (const p of MATE_IN_1_PUZZLES) {
   if (coordsEn.length > 0) fail(p.id, `Notation in promptEn: ${coordsEn.join(', ')}`);
 
   const c = new Chess(p.fen);
+  if (c.inCheck()) fail(p.id, `Puzzle starts in check!`);
   const mv = applyUci(c, `${p.hintFrom}${p.hintTo}`);
   if (!mv || !c.isCheckmate()) {
     fail(p.id, `Hint ${p.hintFrom}${p.hintTo} is not checkmate!`);

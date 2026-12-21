@@ -3,6 +3,7 @@ import type { Key } from 'chessground/types';
 import { ArrowLeft, RotateCcw, Users } from 'lucide-react';
 import { Board } from '../components/Board';
 import { useLanguage, useText } from '../i18n';
+import { BOT_MOODS, getBotReaction, type BotEvent } from './botTaunts';
 import { playKidsSound } from './kidsAudio';
 import type { KidsBotProfile, KidsBotRecord } from './kidsBots';
 import type { KidsBotResult } from './KidsBotGame';
@@ -14,6 +15,7 @@ const MAX_PLIES = 120;
 interface MiniVariantGameProps {
   gameId: MiniGameId;
   bot: KidsBotProfile;
+  playerName?: string;
   isChallenge: boolean;
   record: KidsBotRecord;
   muted: boolean;
@@ -23,16 +25,34 @@ interface MiniVariantGameProps {
   onBack: () => void;
 }
 
-export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin, onResult, onChooseOther, onBack }: MiniVariantGameProps) {
+function countPieces(fen: string): number {
+  const board = fen.split(' ')[0];
+  let n = 0;
+  for (const ch of board) {
+    if (ch >= 'a' && ch <= 'z') n += 1;
+    else if (ch >= 'A' && ch <= 'Z') n += 1;
+  }
+  return n;
+}
+
+export function MiniVariantGame({ gameId, bot, playerName, isChallenge, record, muted, onWin, onResult, onChooseOther, onBack }: MiniVariantGameProps) {
   const t = useText();
   const lang = useLanguage();
   const rules = MINI_GAMES[gameId];
+  const langCode = lang === 'en' ? 'en' : 'is';
 
   const [history, setHistory] = useState<string[]>([rules.startFen]);
   const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
   const [thinking, setThinking] = useState(false);
   const [outcome, setOutcome] = useState<'playing' | 'win' | 'lose' | 'draw'>('playing');
+  const [speech, setSpeech] = useState<string | null>(() => getBotReaction('start', bot, langCode, playerName));
+  const [mood, setMood] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+
+  const say = (event: BotEvent) => {
+    setSpeech(getBotReaction(event, bot, langCode, playerName));
+    setMood(BOT_MOODS[event]);
+  };
 
   const fen = history[history.length - 1];
 
@@ -61,17 +81,20 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
   }, [fen, outcome, thinking, rules]);
 
   const finish = (result: KidsBotResult, plies: string[]) => {
+    const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
     setHistory(plies);
     if (result === 'win') {
       setOutcome('win');
+      say('botLose');
       playKidsSound('win', muted);
-      setMessage(t(`ÞÚ VANNST ${bot.nameIs.toUpperCase()}!! 🎉`, `YOU BEAT ${bot.nameEn.toUpperCase()}!! 🎉`));
+      setMessage(t(`ÞÚ VANNST ${bot.nameIs.toUpperCase()}${nameSuffix}!! 🎉`, `YOU BEAT ${bot.nameEn.toUpperCase()}${nameSuffix}!! 🎉`));
       if (isChallenge) onResult('win');
       else onWin();
     } else if (result === 'loss') {
       setOutcome('lose');
+      say('botWin');
       playKidsSound('oops', muted);
-      setMessage(t(`${bot.nameIs} vann í þetta sinn! Reyndu aftur!`, `${bot.nameEn} won this time! Try again!`));
+      setMessage(t(`${bot.nameIs} vann í þetta sinn! Reyndu aftur${nameSuffix}!`, `${bot.nameEn} won this time! Try again${nameSuffix}!`));
       if (isChallenge) onResult('loss');
     } else {
       setOutcome('draw');
@@ -84,9 +107,10 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
     if (outcome !== 'playing' || thinking) return;
     if (!rules.moves(fen).some((m) => m.from === from && m.to === to)) return;
     const after = rules.apply(fen, { from, to });
+    const playerCaptured = countPieces(after) < countPieces(fen);
     const plies = [...history, after];
     setLastMove([from, to]);
-    playKidsSound('move', muted);
+    playKidsSound(playerCaptured ? 'capture' : 'move', muted);
 
     const won = rules.winner(after);
     if (won) {
@@ -96,6 +120,10 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
     if (plies.length > MAX_PLIES) {
       finish('draw', plies);
       return;
+    }
+
+    if (playerCaptured) {
+      say('lostPiece');
     }
 
     setHistory(plies);
@@ -109,6 +137,7 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
         return;
       }
       const next = rules.apply(after, reply);
+      const botCaptured = countPieces(next) < countPieces(after);
       const botPlies = [...plies, next];
       setLastMove([reply.from, reply.to]);
       setThinking(false);
@@ -121,8 +150,14 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
         finish('draw', botPlies);
         return;
       }
+      if (botCaptured && !playerCaptured) {
+        say('gotPiece');
+      } else if (!playerCaptured && Math.random() < 0.65) {
+        say('idle');
+      }
       setHistory(botPlies);
-      setMessage(t('Þú átt leik!', 'Your turn!'));
+      const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
+      setMessage(t(`Þú átt leik${nameSuffix}!`, `Your turn${nameSuffix}!`));
     }, 450);
   };
 
@@ -132,6 +167,8 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
     setLastMove(undefined);
     setThinking(false);
     setOutcome('playing');
+    setMood(null);
+    setSpeech(getBotReaction('start', bot, langCode, playerName));
     setMessage(rulesText);
   };
 
@@ -150,6 +187,11 @@ export function MiniVariantGame({ gameId, bot, isChallenge, record, muted, onWin
           <h2>{title}</h2>
         </div>
         <div className="kids-boss-tag">🏆 {record.wins}</div>
+      </div>
+
+      <div className="kids-bot-stage">
+        <div className={`kids-bot-avatar ${mood ? 'moody' : ''}`}>{mood ?? bot.emoji}</div>
+        {speech && <div className="kids-bot-bubble">{speech}</div>}
       </div>
 
       <div className={`kids-feedback-pill ${outcome === 'win' ? 'win' : outcome === 'lose' ? 'oops' : 'neutral'}`}>

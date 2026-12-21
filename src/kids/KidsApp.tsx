@@ -463,9 +463,9 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           <div className="kids-hub">
             <div className="kids-hero">
               <h1>
-                {t('Skákskóli og ævintýri!', 'Chess School & Adventure!')} {avatar.emoji}
+                {t(`Hæ, ${profile.name}! Skákskóli og ævintýri!`, `Hi, ${profile.name}! Chess School & Adventure!`)} {avatar.emoji}
               </h1>
-              <p>{t('Hvað viltu gera?', 'What do you want to do?')}</p>
+              <p>{t(`Hvað viltu gera í dag, ${profile.name}?`, `What do you want to do today, ${profile.name}?`)}</p>
               <div className="kids-total-stars" title={t('Stjörnur sem þú hefur safnað af þeim sem hægt er að fá', 'Stars you collected out of all you can earn')}>
                 <strong>
                   ⭐ {starProgress.earned} / {starProgress.total}
@@ -520,6 +520,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           <PuzzleWorldMap
             progress={progress}
             avatarEmoji={avatar.emoji}
+            playerName={profile.name}
             onPlay={(world) => {
               setWorldTarget(getWorldPlayTarget(world, progress));
               setActiveWorld(world);
@@ -537,6 +538,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             packTitleIs={activeWorld.nameIs}
             packTitleEn={activeWorld.nameEn}
             completedIds={progress.completedLessons}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={handleSolvedLesson}
             onBack={() => setActiveWorld(null)}
@@ -548,6 +550,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             unlockAll={devUnlockAll}
             key={`world-mate-${activeWorld.id}-${worldTarget.mode}`}
             initialMode={worldTarget.mode}
+            playerName={profile.name}
             wins={progress.mateSchoolWins}
             muted={progress.muted}
             onWin={handleWinMateSchool}
@@ -562,7 +565,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             </button>
             <div className="kids-hero">
               <h1>♟️ {t('Tefla gegn tölvunni', 'Play against bots')}</h1>
-              <p>{t('Veldu hvernig þú vilt tefla!', 'Choose how you want to play!')}</p>
+              <p>{t(`Veldu hvernig þú vilt tefla, ${profile.name}!`, `Choose how you want to play, ${profile.name}!`)}</p>
             </div>
             <div className="kids-menu-grid">
               <button
@@ -606,8 +609,8 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
               </h1>
               <p>
                 {t(
-                  'Veldu hvað þú vilt æfa — allt er opið, taktu það í þeirri röð sem þú vilt!',
-                  'Pick what you want to practise — everything is open, in any order you like!',
+                  `Hæ, ${profile.name}! Veldu hvað þú vilt æfa — allt er opið, taktu það í þeirri röð sem þú vilt!`,
+                  `Hi, ${profile.name}! Pick what you want to practise — everything is open, in any order you like!`,
                 )}
               </p>
             </div>
@@ -852,6 +855,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             key="free-food"
             kind="free-food"
             completedIds={adventureIds(progress.completedFreeFood)}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('free-food', id, firstTime, streak)
@@ -865,6 +869,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             key="save-piece"
             kind="save-piece"
             completedIds={adventureIds(progress.completedSavePiece)}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('save-piece', id, firstTime, streak)
@@ -878,6 +883,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             key="mate-in-1"
             kind="mate-in-1"
             completedIds={adventureIds(progress.completedMateIn1)}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('mate-in-1', id, firstTime, streak)
@@ -889,6 +895,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         {activeGame === 'mate-school' && (
           <MateSchoolGame
             unlockAll={devUnlockAll}
+            playerName={profile.name}
             wins={progress.mateSchoolWins}
             muted={progress.muted}
             onWin={handleWinMateSchool}
@@ -899,6 +906,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         {activeGame === 'pawn-school' && (
           <PawnEndingGame
             completedIds={progress.completedPawnEndings}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={handleSolvedPawnEnding}
             onBack={() => setActiveGame(null)}
@@ -908,6 +916,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         {activeGame === 'boss' && (
           <BossBattleGame
             bossWins={progress.bossWins}
+            playerName={profile.name}
             muted={progress.muted}
             onWinBoss={handleWinBoss}
             onBack={() => setActiveGame(null)}
@@ -917,6 +926,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         {activeGame === 'opening-coach' && (
           <OpeningCoachGame
             wins={progress.openingCoachWins}
+            playerName={profile.name}
             muted={progress.muted}
             onCompleteGoal={handleCompleteOpeningCoach}
             onBack={() => setActiveGame(null)}
@@ -931,6 +941,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             botRecords={progress.botRecords}
             initialBotId={fightNode.botId}
             strengthBotId={fightNode.strengthBotId}
+            playerName={profile.name}
             muted={progress.muted}
             onWinBot={handleWinBot}
             onChallengeResult={handleChallengeResult}
@@ -950,6 +961,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             botWins={progress.botWins}
             botRecords={progress.botRecords}
             initialBotId={botStartId}
+            playerName={profile.name}
             muted={progress.muted}
             onWinBot={handleWinBot}
             onChallengeResult={handleChallengeResult}
@@ -965,6 +977,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             packTitleIs={activeLessonMeta.titleIs}
             packTitleEn={activeLessonMeta.titleEn}
             completedIds={adventureIds(progress.completedLessons)}
+            playerName={profile.name}
             muted={progress.muted}
             onSolved={handleSolvedLesson}
             onBack={() => setActiveGame(null)}
@@ -973,14 +986,14 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
       </main>
 
       {activeGame !== null && activeGame !== 'adventure-boss' && activeGame !== 'bots-challenge' && (
-        <FriendHelper emoji={avatar.emoji} stars={progress.stars} />
+        <FriendHelper emoji={avatar.emoji} stars={progress.stars} playerName={profile.name} />
       )}
 
       {rewardModal && (
         <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
           <div className="kids-modal-card kids-unlock-modal">
             <div className="kids-unlock-emoji">{rewardModal.emoji}</div>
-            <h2>{t('Verðlaun! Þú kláraðir allt! 🏅', 'Reward! You finished everything! 🏅')}</h2>
+            <h2>{t(`Verðlaun, ${profile.name}! Þú kláraðir allt! 🏅`, `Reward, ${profile.name}! You finished everything! 🏅`)}</h2>
             <p className="kids-unlock-name">
               {lang === 'en' ? rewardModal.rewardEn : rewardModal.rewardIs} (+{rewardModal.bonusStars} ⭐)
             </p>
@@ -1016,7 +1029,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
           <div className="kids-modal-card kids-unlock-modal">
             <div className="kids-unlock-emoji">{unlockedOutfit.emoji}</div>
-            <h2>{t('Nýr búningur opnaðist!! 🎉', 'New outfit unlocked!! 🎉')}</h2>
+            <h2>{t(`Nýr búningur fyrir þig, ${profile.name}!! 🎉`, `New outfit unlocked for you, ${profile.name}!! 🎉`)}</h2>
             <p className="kids-unlock-name">
               {lang === 'en' ? unlockedOutfit.nameEn : unlockedOutfit.nameIs}
             </p>
@@ -1043,7 +1056,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
           <div className="kids-modal-card kids-unlock-modal">
             <div className="kids-unlock-emoji">{unlockedModal.emoji}</div>
-            <h2>{t('Nýr skákvinur opnaðist!! 🎉', 'New Chess Friend Unlocked!! 🎉')}</h2>
+            <h2>{t(`Nýr skákvinur fyrir þig, ${profile.name}!! 🎉`, `New Chess Friend unlocked for you, ${profile.name}!! 🎉`)}</h2>
             <p className="kids-unlock-name">
               {lang === 'en' ? unlockedModal.nameEn : unlockedModal.nameIs}
             </p>

@@ -135,8 +135,8 @@ export function AdventureMap({ progress, avatarEmoji, onTrain, onFight, onBack, 
         <h1>🗺️ {t('Ævintýrakortið', 'Adventure Map')}</h1>
         <p>
           {t(
-            'Æfðu þig, sigraðu skúrkana og stjórana — og loks Risastjórann!',
-            'Practise, beat the henchmen and bosses — and finally the Giant Boss!',
+            `Af stað, ${playerName}! Æfðu þig, sigraðu skúrkana og stjórana — og loks Risastjórann!`,
+            `Let’s go, ${playerName}! Practise, beat the henchmen and bosses — and finally the Giant Boss!`,
           )}
         </p>
       </div>

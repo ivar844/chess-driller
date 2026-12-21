@@ -27,6 +27,7 @@ type Outcome = 'playing' | 'done';
 
 interface PawnEndingGameProps {
   completedIds: string[];
+  playerName?: string;
   muted: boolean;
   onSolved: (levelId: string, firstTime: boolean) => void;
   onBack: () => void;
@@ -36,9 +37,10 @@ function startPosition(level: PawnEndingLevel): KpkPosition {
   return parseKpkFen(level.fen) as KpkPosition;
 }
 
-export function PawnEndingGame({ completedIds, muted, onSolved, onBack }: PawnEndingGameProps) {
+export function PawnEndingGame({ completedIds, playerName, muted, onSolved, onBack }: PawnEndingGameProps) {
   const t = useText();
   const lang = useLanguage();
+  const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
 
   const firstOpen = PAWN_ENDING_LEVELS.findIndex((l) => !completedIds.includes(l.id));
   const [levelIdx, setLevelIdx] = useState(firstOpen >= 0 ? firstOpen : 0);
@@ -337,7 +339,7 @@ export function PawnEndingGame({ completedIds, muted, onSolved, onBack }: PawnEn
             )}
             {outcome === 'done' && !hasNext && (
               <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={onBack}>
-                {t('Þú kláraðir allt! 🏆', 'You finished everything! 🏆')}
+                {t(`Þú kláraðir allt${nameSuffix}! 🏆`, `You finished everything${nameSuffix}! 🏆`)}
               </button>
             )}
             {outcome === 'playing' && (

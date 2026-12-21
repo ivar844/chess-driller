@@ -31,6 +31,7 @@ import {
 interface KidsPuzzleGameProps {
   kind: KidsPuzzleKind;
   completedIds: string[];
+  playerName?: string;
   muted: boolean;
   onSolved: (puzzleId: string, firstTime: boolean, streak: number) => void;
   onBack: () => void;
@@ -39,6 +40,7 @@ interface KidsPuzzleGameProps {
 export function KidsPuzzleGame({
   kind,
   completedIds,
+  playerName,
   muted,
   onSolved,
   onBack,
@@ -136,13 +138,14 @@ export function KidsPuzzleGame({
     const move = chess.move({ from: from as Square, to: to as Square, promotion: 'q' });
     if (!move) return;
 
+    const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
     if (kind === 'mate-in-1') {
       if (chess.isCheckmate()) {
         celebrate(
           chess.fen(),
           from,
           to,
-          t('SKÁKMÁT!! 🎉👑 Glæsilega gert!', 'CHECKMATE!! 🎉👑 Amazing job!'),
+          t(`SKÁKMÁT${nameSuffix}!! 🎉👑 Glæsilega gert!`, `CHECKMATE${nameSuffix}!! 🎉👑 Amazing job!`),
         );
         return;
       }
@@ -194,8 +197,8 @@ export function KidsPuzzleGame({
           from,
           to,
           t(
-            `Nammi namm!! Þú tókst ${nameIs} ókeypis! 🍕⭐`,
-            `Yummy!! You captured the ${nameEn} for free! 🍕⭐`,
+            `Nammi namm${nameSuffix}!! Þú tókst ${nameIs} ókeypis! 🍕⭐`,
+            `Yummy${nameSuffix}!! You captured the ${nameEn} for free! 🍕⭐`,
           ),
         );
         return;
@@ -323,7 +326,7 @@ export function KidsPuzzleGame({
       chess.fen(),
       from,
       to,
-      t('Hjúkk!! Þú bjargaðir manninum á öruggan reit! 🛡️⭐', 'Phew!! You saved your piece to safety! 🛡️⭐'),
+      t(`Hjúkk${nameSuffix}!! Þú bjargaðir manninum á öruggan reit! 🛡️⭐`, `Phew${nameSuffix}!! You saved your piece to safety! 🛡️⭐`),
     );
   };
 
@@ -404,10 +407,11 @@ export function KidsPuzzleGame({
         : { emoji: '👑', titleIs: 'Mát í 1!', titleEn: 'Mate in 1!' };
 
   if (finished) {
+    const nameSuffix = playerName?.trim() ? `, ${playerName.trim()}` : '';
     return (
       <div className="kids-game-screen">
         <div className="kids-hero">
-          <h1>🎉 {t('Þú kláraðir allar þrautirnar!', 'You finished all the puzzles!')}</h1>
+          <h1>🎉 {t(`Þú kláraðir allar þrautirnar${nameSuffix}!`, `You finished all the puzzles${nameSuffix}!`)}</h1>
           <p>{lang === 'en' ? headerMeta.titleEn : headerMeta.titleIs}</p>
         </div>
         <div className="kids-modal-actions">
