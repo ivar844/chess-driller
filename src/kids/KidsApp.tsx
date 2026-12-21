@@ -4,13 +4,14 @@ import { useLanguage, useText } from '../i18n';
 import type { Language } from '../../shared/types';
 import { AdventureMap } from './AdventureMap';
 import { DevTools } from './DevTools';
-import { FIGHT_KIND_META, FIGHT_STORY, fillName, getFightBot, HROLLUR_REACTION, type FightNode, type TrainNode } from './adventureData';
+import { FIGHT_KIND_META, FIGHT_STORY, fillName, GAME_END_LINES, getFightBot, HROLLUR_REACTION, type FightNode, type TrainNode } from './adventureData';
 import { BossBattleGame, type BossModeId } from './BossBattleGame';
 import { playKidsSound } from './kidsAudio';
 import { FriendHelper } from './FriendHelper';
 import { KidsLanguageSwitch } from './KidsLanguageSwitch';
 import type { KidsProfile } from './kidsProfiles';
 import { KidsBotGame, type KidsBotId, type KidsBotResult } from './KidsBotGame';
+import { KIDS_BOTS } from './kidsBots';
 import { KidsLessonGame } from './KidsLessonGame';
 import { MateSchoolGame } from './MateSchoolGame';
 import { KidsPuzzleGame } from './KidsPuzzleGame';
@@ -82,7 +83,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
   const [botStartId, setBotStartId] = useState<KidsBotId>('runa');
   const [unlockedModal, setUnlockedModal] = useState<KidSticker | null>(null);
   const [rewardModal, setRewardModal] = useState<PracticeGroup | null>(null);
-  const [storyModal, setStoryModal] = useState<{ isText: string; enText: string; emoji: string; reaction?: { isText: string; enText: string } } | null>(null);
+  const [storyModal, setStoryModal] = useState<{ isText: string; enText: string; emoji: string; reaction?: { isText: string; enText: string }; generic?: boolean } | null>(null);
 
   useEffect(() => {
     document.title = t('Skákævintýri ⭐', 'Chess Adventure ⭐');
@@ -266,16 +267,24 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         if (!prev.adventureDone.includes(fightNode.id)) {
           next.stars = prev.stars + fightNode.stars;
           next.adventureDone = [...prev.adventureDone, fightNode.id];
-          const story = FIGHT_STORY[fightNode.id];
-          if (story) {
-            const storyEmoji = getFightBot(fightNode).emoji;
-            const reaction = HROLLUR_REACTION[fightNode.id];
-            window.setTimeout(() => setStoryModal({ ...story, emoji: storyEmoji, reaction }), 1200);
-          }
         }
       }
       return next;
     });
+
+    const firstAdventureWin =
+      activeGame === 'adventure-boss' && fightNode && result === 'win' && !progress.adventureDone.includes(fightNode.id);
+    const story = firstAdventureWin && fightNode ? FIGHT_STORY[fightNode.id] : undefined;
+    if (story && fightNode) {
+      const reaction = HROLLUR_REACTION[fightNode.id];
+      window.setTimeout(() => setStoryModal({ ...story, emoji: getFightBot(fightNode).emoji, reaction }), 1200);
+      return;
+    }
+
+    const lines = GAME_END_LINES[result];
+    const line = lines[Math.floor(Math.random() * lines.length)];
+    const botEmoji = KIDS_BOTS.find((b) => b.id === botId)?.emoji ?? '🤖';
+    window.setTimeout(() => setStoryModal({ ...line, emoji: botEmoji, generic: true }), 1200);
   };
 
   const startTraining = (node: TrainNode) => {
@@ -1011,7 +1020,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
           <div className="kids-modal-card kids-unlock-modal">
             <div className="kids-unlock-emoji">{storyModal.emoji}</div>
-            <h2>📖 {t('Sagan heldur áfram...', 'The story continues...')}</h2>
+            <h2>{storyModal.generic ? t('💬 Eftir skákina', '💬 After the game') : `📖 ${t('Sagan heldur áfram...', 'The story continues...')}`}</h2>
             <p>{fillName(lang === 'en' ? storyModal.enText : storyModal.isText, profile.name)}</p>
             {storyModal.reaction && (
               <p className="kids-hrollur-says">😈 {fillName(lang === 'en' ? storyModal.reaction.enText : storyModal.reaction.isText, profile.name)}</p>

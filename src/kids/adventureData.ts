@@ -247,6 +247,14 @@ export const WORLD_STORY: Record<string, { isText: string; enText: string }> = {
 
 /** Story shown after beating a mini boss, boss or the giant boss for the first time */
 export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
+  'w1-2': {
+    isText: 'Skúrkurinn dettur á rassinn í grasið: „Ái! Ég átti að stoppa alla sem koma inn á túnið! Hrollur verður reiður...“',
+    enText: 'The henchman falls on his bottom in the grass: “Ouch! I was supposed to stop everyone who comes into the meadow! Dread will be angry...”',
+  },
+  'w1-4': {
+    isText: 'Skúrkurinn skjálfandi réttir þér kort: „Hér er leiðin að fjallinu. Ég þoli ekki að tapa, en þú teflir vel, {name}.“',
+    enText: 'The henchman trembles and hands you a map: “Here is the way to the mountain. I hate losing, but you play well, {name}.”',
+  },
   'w1-6': {
     isText: 'Fróði froskur kvakar: „Skuggakóngurinn skipaði okkur að stela öllum skákmönnunum! Hann geymir þá langt í burtu.“',
     enText: 'Freddy Frog croaks: “The Shadow King ordered us to steal every chess piece! He keeps them far away.”',
@@ -254,6 +262,14 @@ export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
   'w1-7': {
     isText: 'Palli peð missir hattinn og stynur: „Skuggakóngurinn heitir réttu nafni Hrollur og hann býr í Drekahellinum. Farðu inn í Skóginn — þar leynast fleiri skúrkar!“',
     enText: 'Paul Pawn drops his hat and groans: “The Shadow King’s real name is Dread and he lives in the Dragon Cave. Go into the Forest — more henchmen hide there!”',
+  },
+  'w2-2': {
+    isText: 'Skúrkurinn í skóginum klórar sér í hausnum: „Ég faldi mig bak við tré, en þú fannst mig samt! Hvernig fórstu að því?“',
+    enText: 'The henchman in the forest scratches his head: “I hid behind a tree, but you found me anyway! How did you do that?”',
+  },
+  'w2-4': {
+    isText: 'Skúrkurinn andvarpar: „Hrollur sagði að enginn krakki gæti unnið mig. Ég held að hann hafi rangt fyrir sér, {name}.“',
+    enText: 'The henchman sighs: “Dread said no kid could beat me. I think he was wrong, {name}.”',
   },
   'w2-6': {
     isText: 'Bjössi björn urrar lágt: „Hrollur lofaði okkur ótakmörkuðu hunangi ef við hjálpuðum honum. En ég sé núna að hann laug.“',
@@ -263,6 +279,14 @@ export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
     isText: 'Rúna riddari lyftir sverðinu í kveðju: „Vel gert, {name}! Þú ert hugrakkur! Hrollur er hræddur við einn hlut — hugrakka krakka. Haltu áfram í Ævintýradalinn!“',
     enText: 'Ruby Knight salutes with her sword: “Well done, {name}! You are brave! Dread fears only one thing — brave kids. Keep going to Fairytale Valley!”',
   },
+  'w3-2': {
+    isText: 'Skúrkurinn í dalnum hverfur í glitrandi ský: „Galdurinn minn virkaði ekki á þig! Þú ert öðruvísi en hinir.“',
+    enText: 'The henchman in the valley vanishes in a sparkling cloud: “My magic did not work on you! You are different from the others.”',
+  },
+  'w3-4': {
+    isText: 'Skúrkurinn horfir á brotinn sprotann sinn og stynur: „Hann er brotinn! Ég skal viðurkenna það, {name} — þú ert hættulegur andstæðingur.“',
+    enText: 'The henchman looks at his broken wand and groans: “It is broken! I will admit it, {name} — you are a dangerous opponent.”',
+  },
   'w3-6': {
     isText: 'Steinn Steindór brotnar í sundur og tístir: „Hrollur galdraði mig úr steini svo ég gæti ekki hugsað sjálfur. Takk fyrir að frelsa mig!“',
     enText: 'Rocky Stone crumbles and squeaks: “Dread turned me to stone so I could not think for myself. Thank you for freeing me!”',
@@ -271,6 +295,14 @@ export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
     isText: 'Benni biskup hneigir sig: „Galdurinn er rofinn, {name}! Nú sjá allir í dalnum að Hrollur er ekki ósigrandi. Kastalinn er næstur — og hann er fullur af vörðum.“',
     enText: 'Ben Bishop bows: “The spell is broken, {name}! Now everyone in the valley can see that Dread is not unbeatable. The Castle is next — and it is full of guards.”',
   },
+  'w4-2': {
+    isText: 'Kastalavörðurinn missir spjótið: „Enginn hefur komist framhjá mér áður! Ég hleypi þér inn... en segðu engum.“',
+    enText: 'The castle guard drops his spear: “Nobody has ever got past me before! I will let you in... but do not tell anyone.”',
+  },
+  'w4-4': {
+    isText: 'Vörðurinn hvíslar: „Ég hef alltaf verið á móti Hrolli, en ég þorði ekki að segja það. Haltu áfram, {name}!“',
+    enText: 'The guard whispers: “I have always been against Dread, but I never dared to say it. Keep going, {name}!”',
+  },
   'w4-6': {
     isText: 'Prinsessa Perla réttir þér lykil: „Þetta er lykillinn að kastalahliðinu. Hrollur læsti alla skákmennina inni í kjallaranum!“',
     enText: 'Princess Pearl hands you a key: “This is the key to the castle gate. Dread locked all the chess pieces in the cellar!”',
@@ -278,6 +310,14 @@ export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
   'w4-7': {
     isText: 'Halla hrókur skellir sér á ennið: „Ég vaktaði kjallarann í mörg ár! Hrollur bíður ykkar í Drekahellinum, á bakvið eldinn. Nú er komið að stóru stundinni.“',
     enText: 'Hannah Rook slaps her forehead: “I guarded the cellar for years! Dread is waiting for you in the Dragon Cave, behind the fire. The big moment is here.”',
+  },
+  'w5-2': {
+    isText: 'Drekaungi blæs reyk og sest niður: „Ég vil ekki berjast meira. Heitt og dimmt hérna... og Hrollur er alltaf svo leiðinlegur.“',
+    enText: 'A baby dragon puffs smoke and sits down: “I do not want to fight any more. It is hot and dark in here... and Dread is always so grumpy.”',
+  },
+  'w5-4': {
+    isText: 'Skuggavörðurinn hverfur í reyk: „Þú ert næstum kominn að Hrolli, {name}. Mundu: vertu rólegur og hugsaðu áður en þú hreyfir.“',
+    enText: 'The shadow guard fades into smoke: “You are almost at Dread, {name}. Remember: stay calm and think before you move.”',
   },
   'w5-6': {
     isText: 'Eldur Eiríkur púar og slokknar: „Hrollur er fyrir aftan mig. Hann hlær aldrei, en hann skelfist ef þú teflir vel. Mundu allt sem þú hefur lært!“',
@@ -291,6 +331,26 @@ export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
     isText: 'Hrollur hinn ógurlegi hrynur saman og skuggarnir hverfa! Allir skákmennirnir losna úr búrinu og dansa um hellinn. Ríkið er frjálst og þú, {name}, ert hetjan sem bjargaði því. 🎉',
     enText: 'Dread the dreadful collapses and the shadows vanish! Every chess piece breaks free of the cage and dances around the cave. The kingdom is free and you, {name}, are the hero who saved it. 🎉',
   },
+};
+
+/** Short comment from the opponent after any game against a computer (picked at random) */
+export const GAME_END_LINES: Record<'win' | 'loss' | 'draw', Array<{ isText: string; enText: string }>> = {
+  win: [
+    { isText: 'Vá, þú vannst, {name}! Ég verð að æfa mig meira!', enText: 'Wow, you won, {name}! I need to practise more!' },
+    { isText: 'Vel teflt, {name}! Þetta var flott skák.', enText: 'Well played, {name}! That was a great game.' },
+    { isText: 'Ég sá þetta ekki koma! Þú ert orðinn snjall skákmaður.', enText: 'I did not see that coming! You are becoming a clever chess player.' },
+    { isText: 'Jæja, þú vannst í þetta sinn. Viltu tefla aftur?', enText: 'Well, you won this time. Want to play again?' },
+  ],
+  loss: [
+    { isText: 'Ég vann í þetta sinn! En þetta var góð skák, {name}. Reyndu aftur!', enText: 'I won this time! But it was a good game, {name}. Try again!' },
+    { isText: 'Ekki hafa áhyggjur, {name}. Allir tapa stundum — þannig lærum við!', enText: 'Do not worry, {name}. Everyone loses sometimes — that is how we learn!' },
+    { isText: 'Næstum því! Hugsaðu um hvar þú misstir mann og reyndu aftur.', enText: 'Almost! Think about where you lost a piece and try again.' },
+    { isText: 'Þetta var erfið skák. Ég veit að þú getur unnið mig næst!', enText: 'That was a tough game. I know you can beat me next time!' },
+  ],
+  draw: [
+    { isText: 'Jafntefli! Við erum jafn góð, {name}.', enText: 'A draw! We are equally good, {name}.' },
+    { isText: 'Jafntefli — það er ekki slæmt! Hver vinnur næst?', enText: 'A draw — not bad! Who wins next?' },
+  ],
 };
 
 /** Replaces `{name}` in story texts with the player's name (names are used as-is, no Icelandic declension). */
