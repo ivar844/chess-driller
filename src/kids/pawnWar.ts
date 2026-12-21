@@ -9,7 +9,7 @@ export interface PawnWarMove {
   reachedEnd: boolean;
 }
 
-export const PAWN_WAR_START_FEN = '8/2ppppp1/8/8/8/8/2PPPPP1/8 w - - 0 1';
+export const PAWN_WAR_START_FEN = '8/pppppppp/8/8/8/8/PPPPPPPP/8 w - - 0 1';
 
 type Grid = Array<Array<string | null>>;
 

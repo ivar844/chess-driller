@@ -1,6 +1,8 @@
 import { BOT_REALMS, KIDS_BOTS, type KidsBotProfile } from './kidsBots';
 import type { KidsGameId, KidsProgress } from './kidsStorage';
-import type { KidsLessonPackId } from './lessonData';
+import { getLessonsForPack, type KidsLessonPackId } from './lessonData';
+import { FREE_FOOD_PUZZLES, MATE_IN_1_PUZZLES, SAVE_PIECE_PUZZLES } from './puzzleData';
+import { STAR_HUNT_LEVELS } from './starHuntData';
 
 export type TrainingGame = 'star-hunt' | 'free-food' | 'save-piece' | 'mate-in-1' | `lesson:${KidsLessonPackId}`;
 export type FightKind = 'henchman' | 'mini' | 'boss' | 'giant';
@@ -56,10 +58,19 @@ const TRAIN_META: Record<string, { emoji: string; nameIs: string; nameEn: string
   'mixed-master': { emoji: '🧠', nameIs: 'Meistaraþrautir', nameEn: 'Master Puzzles' },
 };
 
-function train(id: string, game: TrainingGame, need: number): TrainNode {
+function totalExercises(game: TrainingGame): number {
+  if (game.startsWith('lesson:')) return getLessonsForPack(game.slice('lesson:'.length) as KidsLessonPackId).length;
+  if (game === 'star-hunt') return STAR_HUNT_LEVELS.length;
+  if (game === 'free-food') return FREE_FOOD_PUZZLES.length;
+  if (game === 'save-piece') return SAVE_PIECE_PUZZLES.length;
+  return MATE_IN_1_PUZZLES.length;
+}
+
+// Every exercise of the game must be solved to pass a training node.
+function train(id: string, game: TrainingGame): TrainNode {
   const key = game.startsWith('lesson:') ? game.slice('lesson:'.length) : game;
   const meta = TRAIN_META[key];
-  return { type: 'train', id, game, need, ...meta };
+  return { type: 'train', id, game, need: totalExercises(game), ...meta };
 }
 
 function fight(id: string, kind: FightKind, botIndex: number, strengthBotId?: string): FightNode {
@@ -73,11 +84,11 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     id: 'w1',
     realm: 0,
     nodes: [
-      train('w1-1', 'star-hunt', 3),
+      train('w1-1', 'star-hunt'),
       fight('w1-2', 'henchman', 1),
-      train('w1-3', 'free-food', 3),
+      train('w1-3', 'free-food'),
       fight('w1-4', 'henchman', 3),
-      train('w1-5', 'mate-in-1', 4),
+      train('w1-5', 'mate-in-1'),
       fight('w1-6', 'mini', 6),
       fight('w1-7', 'boss', 8),
     ],
@@ -86,11 +97,11 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     id: 'w2',
     realm: 1,
     nodes: [
-      train('w2-1', 'save-piece', 3),
+      train('w2-1', 'save-piece'),
       fight('w2-2', 'henchman', 11),
-      train('w2-3', 'lesson:golden-rules', 3),
+      train('w2-3', 'lesson:golden-rules'),
       fight('w2-4', 'henchman', 13),
-      train('w2-5', 'lesson:good-trades', 3),
+      train('w2-5', 'lesson:good-trades'),
       fight('w2-6', 'mini', 15),
       fight('w2-7', 'boss', 17),
     ],
@@ -99,11 +110,11 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     id: 'w3',
     realm: 2,
     nodes: [
-      train('w3-1', 'lesson:king-safety', 3),
+      train('w3-1', 'lesson:king-safety'),
       fight('w3-2', 'henchman', 20),
-      train('w3-3', 'lesson:scholars-mate', 2),
+      train('w3-3', 'lesson:scholars-mate'),
       fight('w3-4', 'henchman', 22),
-      train('w3-5', 'lesson:golden-rules', 6),
+      train('w3-5', 'lesson:golden-rules'),
       fight('w3-6', 'mini', 24),
       fight('w3-7', 'boss', 26),
     ],
@@ -112,11 +123,11 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     id: 'w4',
     realm: 3,
     nodes: [
-      train('w4-1', 'lesson:forks', 3),
+      train('w4-1', 'lesson:forks'),
       fight('w4-2', 'henchman', 29),
-      train('w4-3', 'lesson:pins-skewers', 3),
+      train('w4-3', 'lesson:pins-skewers'),
       fight('w4-4', 'henchman', 31),
-      train('w4-5', 'lesson:mate-in-2', 3),
+      train('w4-5', 'lesson:mate-in-2'),
       fight('w4-6', 'mini', 33),
       fight('w4-7', 'boss', 34),
     ],
@@ -125,11 +136,11 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     id: 'w5',
     realm: 4,
     nodes: [
-      train('w5-1', 'lesson:mixed-master', 3),
+      train('w5-1', 'lesson:mixed-master'),
       fight('w5-2', 'henchman', 35),
-      train('w5-3', 'lesson:mate-in-2', 6),
+      train('w5-3', 'lesson:mate-in-2'),
       fight('w5-4', 'henchman', 36),
-      train('w5-5', 'lesson:mixed-master', 6),
+      train('w5-5', 'lesson:mixed-master'),
       fight('w5-6', 'mini', 37),
       fight('w5-7', 'boss', 38),
       fight('w5-8', 'giant', 39),

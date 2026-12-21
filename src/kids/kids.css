@@ -854,7 +854,8 @@
 .kids-board-wrap {
   position: relative;
   width: 100%;
-  max-width: 520px;
+  /* keep the whole board visible without scrolling (iPad landscape/portrait) */
+  max-width: min(520px, max(300px, calc(100dvh - 250px)));
   margin: 0 auto;
 }
 
