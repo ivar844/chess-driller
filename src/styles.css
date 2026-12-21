@@ -394,7 +394,6 @@ button, input, select, textarea {
 .board-shell {
   position: relative;
   border-radius: 10px;
-  overflow: hidden;
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
   border: 1px solid var(--border);
   touch-action: none;
@@ -406,6 +405,10 @@ button, input, select, textarea {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.board-shell cg-board {
+  border-radius: 9px;
 }
 
 .cg-wrap-inner {
