@@ -70,12 +70,24 @@ export function Board({
     const refreshBounds = () => {
       apiRef.current?.state.dom.bounds.clear();
     };
+    const snapToSquares = () => {
+      const shell = container.parentElement;
+      if (!shell) return;
+      const side = Math.floor(shell.clientWidth / 8) * 8;
+      if (side > 0) {
+        container.style.width = side + 'px';
+        container.style.height = side + 'px';
+        container.style.margin = '0 auto';
+      }
+      refreshBounds();
+    };
+    snapToSquares();
     container.addEventListener('mousedown', refreshBounds, true);
     container.addEventListener('touchstart', refreshBounds, { capture: true, passive: true });
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(refreshBounds);
-      ro.observe(container);
+      ro = new ResizeObserver(snapToSquares);
+      if (container.parentElement) ro.observe(container.parentElement);
     }
 
     return () => {
