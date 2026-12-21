@@ -1,5 +1,6 @@
 import type { Key } from 'chessground/types';
 import { EXTRA_LESSON_PUZZLES } from './lessonDataExtra';
+import { NEW_PACK_PUZZLES } from './lessonDataNew';
 
 export type KidsBeltId = 1 | 2 | 3 | 4;
 
@@ -11,13 +12,19 @@ export type KidsLessonPackId =
   | 'forks'
   | 'pins-skewers'
   | 'mate-in-2'
-  | 'mixed-master';
+  | 'mixed-master'
+  | 'basic-mates'
+  | 'mate-patterns'
+  | 'pawn-endings'
+  | 'opening-traps';
 
 export interface KidsLessonPuzzle {
   id: string;
   packId: KidsLessonPackId;
   belt: KidsBeltId;
-  /** FEN before setupMoveUci (if provided), or at White's turn otherwise */
+  /** Side the kid plays. Defaults to White. Use 'b' with a White setupMoveUci for defence puzzles. */
+  playerColor?: 'w' | 'b';
+  /** FEN before setupMoveUci (if provided), or at the player's turn otherwise */
   fen: string;
   /** Optional Black move animated at the start so the kid sees what just happened */
   setupMoveUci?: string;
@@ -33,6 +40,14 @@ export interface KidsLessonPuzzle {
   focusSquares?: Key[];
   /** Optional red threat arrows shown at puzzle start to visually show Black's threat */
   threatArrows?: Array<[Key, Key]>;
+  /**
+   * Tempting wrong moves. When the kid plays one, the board shows what goes wrong:
+   * `continuation` is played out move by move (UCI, starting with the opponent's reply).
+   * `step` is the index in solutionUci where the mistake can happen (default 0).
+   */
+  mistakeLines?: Array<{ move: string; step?: number; continuation: string[]; noteIs: string; noteEn: string }>;
+  /** After solving, the board plays this line (UCI, starting after the kid's last move) to show why the move works */
+  showLineUci?: string[];
   titleIs: string;
   titleEn: string;
   promptIs: string;
@@ -80,7 +95,7 @@ export const LESSON_PACKS: KidsLessonPackMeta[] = [
     belt: 2,
     emoji: '🛡️',
     colorClass: 'card-pink',
-    titleIs: 'Vörn gegn skólamáti',
+    titleIs: 'Vörn gegn heimaskít',
     titleEn: 'Stop Scholar’s Mate',
     descIs: 'Lærðu að verjast fjögurra leikja mátinu — drottningin og biskupinn ráðast á f2!',
     descEn: 'Learn to defend against the 4-move mate — Queen and Bishop attack f2!',
@@ -134,6 +149,46 @@ export const LESSON_PACKS: KidsLessonPackMeta[] = [
     titleEn: 'Master Mix (Mystery Theme!)',
     descIs: 'Engin vísbending um þemað — lestu borðið eins og í alvöru skák!',
     descEn: 'No theme given — read the board just like in a real game!',
+  },
+  {
+    id: 'basic-mates',
+    belt: 2,
+    emoji: '🏁',
+    colorClass: 'card-orange',
+    titleIs: 'Grunnmátsþrautir',
+    titleEn: 'Basic Mate Puzzles',
+    descIs: 'Eftir Mátskólann: finndu mátið í stuttum þrautum með hrók og drottningu!',
+    descEn: 'After Mate School: find the mate in short puzzles with a Rook and Queen!',
+  },
+  {
+    id: 'mate-patterns',
+    belt: 3,
+    emoji: '🎭',
+    colorClass: 'card-purple',
+    titleIs: 'Fínu mátin',
+    titleEn: 'Fancy Mate Patterns',
+    descIs: 'Kæfingarmát, Arabíska matið og fleiri frægustu mátmynstrin!',
+    descEn: 'Smothered mate, the Arabian mate and more famous mating patterns!',
+  },
+  {
+    id: 'pawn-endings',
+    belt: 3,
+    emoji: '👣',
+    colorClass: 'card-teal',
+    titleIs: 'Kóngurinn og peðið',
+    titleEn: 'King and Pawn Endings',
+    descIs: 'Lærðu andstöðu og lykilreiti svo peðið verði að drottningu!',
+    descEn: 'Learn opposition and key squares so your pawn becomes a Queen!',
+  },
+  {
+    id: 'opening-traps',
+    belt: 3,
+    emoji: '🎣',
+    colorClass: 'card-pink',
+    titleIs: 'Byrjanagildrur',
+    titleEn: 'Opening Traps',
+    descIs: 'Steikta lifrin, Petroff-gildran og Fílagildran — sjáðu gildrurnar og verðu þig!',
+    descEn: 'The Fried Liver, the Petroff trap and the Elephant Trap — spot the traps and defend!',
   },
 ];
 
@@ -403,7 +458,7 @@ const BASE_LESSON_PUZZLES: KidsLessonPuzzle[] = [
     promptEn: 'Queen and Bishop aim at the pawn next to your King again. Find a move that defends it!',
     hintIs: 'Riddarinn á kóngsvæng eða drottningin þín getur varið peðið.',
     hintEn: 'Your kingside Knight or your own Queen can defend the pawn.',
-    explainIs: 'Flott! Peðið er varið og árásin er búin. Skólamát gengur ekki þegar þú passar peðið við kónginn!',
+    explainIs: 'Flott! Peðið er varið og árásin er búin. Heimaskítsmát gengur ekki þegar þú passar peðið við kónginn!',
     explainEn: 'Great! The pawn is defended and the attack is over. Scholar’s Mate fails when you watch the pawn next to your King!',
   },
   {
@@ -979,7 +1034,7 @@ const BASE_LESSON_PUZZLES: KidsLessonPuzzle[] = [
   },
 ];
 
-export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [...BASE_LESSON_PUZZLES, ...EXTRA_LESSON_PUZZLES];
+export const KIDS_LESSON_PUZZLES: KidsLessonPuzzle[] = [...BASE_LESSON_PUZZLES, ...EXTRA_LESSON_PUZZLES, ...NEW_PACK_PUZZLES];
 
 export function getLessonsForPack(packId: KidsLessonPackId): KidsLessonPuzzle[] {
   return KIDS_LESSON_PUZZLES.filter((p) => p.packId === packId);

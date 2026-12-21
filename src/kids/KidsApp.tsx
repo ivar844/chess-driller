@@ -3,7 +3,8 @@ import { Users, Volume2, VolumeX } from 'lucide-react';
 import { useLanguage, useText } from '../i18n';
 import type { Language } from '../../shared/types';
 import { AdventureMap } from './AdventureMap';
-import { FIGHT_KIND_META, getFightBot, type FightNode, type TrainNode } from './adventureData';
+import { DevTools } from './DevTools';
+import { FIGHT_KIND_META, FIGHT_STORY, fillName, getFightBot, HROLLUR_REACTION, type FightNode, type TrainNode } from './adventureData';
 import { BossBattleGame, type BossModeId } from './BossBattleGame';
 import { playKidsSound } from './kidsAudio';
 import { FriendHelper } from './FriendHelper';
@@ -11,6 +12,7 @@ import { KidsLanguageSwitch } from './KidsLanguageSwitch';
 import type { KidsProfile } from './kidsProfiles';
 import { KidsBotGame, type KidsBotId, type KidsBotResult } from './KidsBotGame';
 import { KidsLessonGame } from './KidsLessonGame';
+import { MateSchoolGame } from './MateSchoolGame';
 import { KidsPuzzleGame } from './KidsPuzzleGame';
 import {
   getAvatarSticker,
@@ -22,6 +24,7 @@ import {
   type KidsGameId,
   type KidsProgress,
   type KidSticker,
+  type MateSchoolModeId,
 } from './kidsStorage';
 import {
   getLessonsForPack,
@@ -29,6 +32,24 @@ import {
   type KidsLessonPackId,
 } from './lessonData';
 import { OpeningCoachGame } from './OpeningCoachGame';
+import {
+  getGroupProgress,
+  getNewPracticeRewards,
+  getStarProgress,
+  PRACTICE_GROUPS,
+  type PracticeGroup,
+} from './practiceRewards';
+import { PuzzleWorldMap } from './PuzzleWorldMap';
+import { PawnEndingGame } from './PawnEndingGame';
+import { PAWN_ENDING_LEVELS } from './pawnEndingLevels';
+import {
+  getEquippedOutfit,
+  getNewlyUnlockedOutfit,
+  getWorldPlayTarget,
+  type WorldPlayTarget,
+  type Outfit,
+  type PuzzleWorld,
+} from './puzzleWorldData';
 import {
   FREE_FOOD_PUZZLES,
   MATE_IN_1_PUZZLES,
@@ -51,20 +72,61 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
 
   const [progress, setProgress] = useState<KidsProgress>(() => loadKidsProgress(profile.id));
   const [activeGame, setActiveGame] = useState<KidsGameId | null>(null);
-  const [section, setSection] = useState<'learn' | 'bots' | 'adventure' | null>(null);
+  const [section, setSection] = useState<'learn' | 'bots' | 'adventure' | 'worlds' | null>(null);
+  const [activeWorld, setActiveWorld] = useState<PuzzleWorld | null>(null);
+  const [worldTarget, setWorldTarget] = useState<WorldPlayTarget | null>(null);
+  const [devUnlockAll, setDevUnlockAll] = useState(() => import.meta.env.DEV && window.localStorage.getItem('kids-dev-unlock-all') === '1');
+  const [unlockedOutfit, setUnlockedOutfit] = useState<Outfit | null>(null);
   const [fightNode, setFightNode] = useState<FightNode | null>(null);
+  const [trainNode, setTrainNode] = useState<TrainNode | null>(null);
   const [botStartId, setBotStartId] = useState<KidsBotId>('runa');
   const [unlockedModal, setUnlockedModal] = useState<KidSticker | null>(null);
+  const [rewardModal, setRewardModal] = useState<PracticeGroup | null>(null);
+  const [storyModal, setStoryModal] = useState<{ isText: string; enText: string; emoji: string; reaction?: { isText: string; enText: string } } | null>(null);
 
   useEffect(() => {
     document.title = t('Skákævintýri ⭐', 'Chess Adventure ⭐');
   }, [t]);
 
+  useEffect(() => {
+    if (activeGame === null) setTrainNode(null);
+  }, [activeGame]);
+
+  // Solving something inside the adventure also counts as done in Practice, but not the other way around.
+  const withAdventureSolved = (prev: KidsProgress, puzzleId: string): KidsProgress => {
+    if (!trainNode) return prev;
+    const solved = prev.adventureSolved[trainNode.id] ?? [];
+    if (solved.includes(puzzleId)) return prev;
+    return { ...prev, adventureSolved: { ...prev.adventureSolved, [trainNode.id]: [...solved, puzzleId] } };
+  };
+
+  const adventureIds = (ids: string[]): string[] =>
+    trainNode ? (progress.adventureSolved[trainNode.id] ?? []) : ids;
+
   const updateProgress = (updater: (prev: KidsProgress) => KidsProgress) => {
     setProgress((prev) => {
-      const next = updater(prev);
+      let next = updater(prev);
+      const newRewards = getNewPracticeRewards(next);
+      if (newRewards.length > 0) {
+        next = {
+          ...next,
+          stars: next.stars + newRewards.reduce((a, g) => a + g.bonusStars, 0),
+          practiceRewards: [...next.practiceRewards, ...newRewards.map((g) => g.id)],
+        };
+        window.setTimeout(() => {
+          playKidsSound('chest', next.muted);
+          setRewardModal(newRewards[newRewards.length - 1]);
+        }, 900);
+      }
       saveKidsProgress(profile.id, next);
       const newlyUnlocked = getNewlyUnlockedSticker(prev.stars, next.stars);
+      const newOutfit = getNewlyUnlockedOutfit(prev, next);
+      if (newOutfit) {
+        window.setTimeout(() => {
+          playKidsSound('chest', next.muted);
+          setUnlockedOutfit(newOutfit);
+        }, 420);
+      }
       if (newlyUnlocked) {
         window.setTimeout(() => {
           playKidsSound('chest', next.muted);
@@ -76,13 +138,13 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
   };
 
   const handleCompleteStarHunt = (levelId: string, firstTime: boolean) => {
-    updateProgress((prev) => ({
+    updateProgress((prev) => withAdventureSolved({
       ...prev,
       stars: prev.stars + (firstTime ? 2 : 1),
       completedStarHunt: prev.completedStarHunt.includes(levelId)
         ? prev.completedStarHunt
         : [...prev.completedStarHunt, levelId],
-    }));
+    }, levelId));
   };
 
   const handleSolvedPuzzle = (
@@ -93,8 +155,9 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
   ) => {
     updateProgress((prev) => {
       const nextBest = Math.max(prev.bestStreak, streak);
+      let next: KidsProgress;
       if (kind === 'free-food') {
-        return {
+        next = {
           ...prev,
           stars: prev.stars + 1,
           bestStreak: nextBest,
@@ -102,9 +165,8 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             ? prev.completedFreeFood
             : [...prev.completedFreeFood, puzzleId],
         };
-      }
-      if (kind === 'save-piece') {
-        return {
+      } else if (kind === 'save-piece') {
+        next = {
           ...prev,
           stars: prev.stars + 1,
           bestStreak: nextBest,
@@ -112,26 +174,38 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             ? prev.completedSavePiece
             : [...prev.completedSavePiece, puzzleId],
         };
+      } else {
+        next = {
+          ...prev,
+          stars: prev.stars + 1,
+          bestStreak: nextBest,
+          completedMateIn1: prev.completedMateIn1.includes(puzzleId)
+            ? prev.completedMateIn1
+            : [...prev.completedMateIn1, puzzleId],
+        };
       }
-      return {
-        ...prev,
-        stars: prev.stars + 1,
-        bestStreak: nextBest,
-        completedMateIn1: prev.completedMateIn1.includes(puzzleId)
-          ? prev.completedMateIn1
-          : [...prev.completedMateIn1, puzzleId],
-      };
+      return withAdventureSolved(next, puzzleId);
     });
   };
 
   const handleSolvedLesson = (puzzleId: string, firstTime: boolean, streak: number) => {
-    updateProgress((prev) => ({
+    updateProgress((prev) => withAdventureSolved({
       ...prev,
       stars: prev.stars + (firstTime ? 2 : 1),
       bestStreak: Math.max(prev.bestStreak, streak),
       completedLessons: prev.completedLessons.includes(puzzleId)
         ? prev.completedLessons
         : [...prev.completedLessons, puzzleId],
+    }, puzzleId));
+  };
+
+  const handleSolvedPawnEnding = (levelId: string, firstTime: boolean) => {
+    updateProgress((prev) => ({
+      ...prev,
+      stars: prev.stars + (firstTime ? 2 : 1),
+      completedPawnEndings: prev.completedPawnEndings.includes(levelId)
+        ? prev.completedPawnEndings
+        : [...prev.completedPawnEndings, levelId],
     }));
   };
 
@@ -152,6 +226,17 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         [mode]: (prev.bossWins[mode] ?? 0) + 1,
       },
     }));
+  };
+
+  const handleWinMateSchool = (mode: MateSchoolModeId) => {
+    updateProgress((prev) => {
+      const earlier = prev.mateSchoolWins[mode] ?? 0;
+      return {
+        ...prev,
+        stars: prev.stars + (earlier === 0 ? 5 : 1),
+        mateSchoolWins: { ...prev.mateSchoolWins, [mode]: earlier + 1 },
+      };
+    });
   };
 
   const handleWinBot = (botId: KidsBotId) => {
@@ -181,6 +266,12 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
         if (!prev.adventureDone.includes(fightNode.id)) {
           next.stars = prev.stars + fightNode.stars;
           next.adventureDone = [...prev.adventureDone, fightNode.id];
+          const story = FIGHT_STORY[fightNode.id];
+          if (story) {
+            const storyEmoji = getFightBot(fightNode).emoji;
+            const reaction = HROLLUR_REACTION[fightNode.id];
+            window.setTimeout(() => setStoryModal({ ...story, emoji: storyEmoji, reaction }), 1200);
+          }
         }
       }
       return next;
@@ -188,6 +279,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
   };
 
   const startTraining = (node: TrainNode) => {
+    setTrainNode(node);
     setActiveGame(node.game);
   };
 
@@ -207,13 +299,39 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
     updateProgress((prev) => ({ ...prev, avatarId: sticker.id }));
   };
 
+  const equipOutfit = (outfit: Outfit | null) => {
+    playKidsSound('star', progress.muted);
+    updateProgress((prev) => ({ ...prev, outfitId: outfit ? outfit.id : '' }));
+  };
+
   const openBots = (startBot: KidsBotId, mode: 'practice' | 'challenge' = 'practice') => {
     setBotStartId(startBot);
     setActiveGame(mode === 'challenge' ? 'bots-challenge' : 'bots');
   };
 
   const avatar = getAvatarSticker(progress.avatarId);
+  const outfit = getEquippedOutfit(progress);
+  const avatarWithOutfit = `${avatar.emoji}${outfit ? outfit.emoji : ''}`;
   const nextSticker = getNextSticker(progress.stars);
+  const starProgress = getStarProgress(progress);
+  const starProgressPct = Math.round((starProgress.earned / Math.max(1, starProgress.total)) * 100);
+
+  const renderGroupTitle = (groupId: string) => {
+    const group = PRACTICE_GROUPS.find((g) => g.id === groupId);
+    if (!group) return null;
+    const { done, total } = getGroupProgress(group, progress);
+    const rewarded = progress.practiceRewards.includes(group.id);
+    return (
+      <h3 className="kids-group-title">
+        {lang === 'en' ? group.nameEn : group.nameIs}
+        <span className={`kids-group-reward ${rewarded ? 'got' : ''}`}>
+          {rewarded
+            ? `${group.emoji} ${lang === 'en' ? group.rewardEn : group.rewardIs} ✅`
+            : `🔒 ${done}/${total} · ${group.emoji} +${group.bonusStars} ⭐`}
+        </span>
+      </h3>
+    );
+  };
 
   const totalBossWins =
     (progress.bossWins.queenRook ?? 0) +
@@ -278,7 +396,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           className="kids-brand"
           onClick={() => setActiveGame(null)}
         >
-          <span className="kids-avatar-bubble">{avatar.emoji}</span>
+          <span className="kids-avatar-bubble">{avatarWithOutfit}</span>
           <span className="kids-brand-text">
             {t('Skákævintýri', 'Chess Adventure')}
           </span>
@@ -326,6 +444,21 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
       </header>
 
       <main className="kids-main">
+        {import.meta.env.DEV && (
+          <DevTools
+            unlockAll={devUnlockAll}
+            onToggleUnlockAll={() => {
+              const next = !devUnlockAll;
+              window.localStorage.setItem('kids-dev-unlock-all', next ? '1' : '0');
+              setDevUnlockAll(next);
+            }}
+            updateProgress={updateProgress}
+            onResetProfile={() => {
+              if (window.confirm('Núllstilla allan prófílinn?')) updateProgress(() => loadKidsProgress('__dev-reset__'));
+            }}
+            onPreviewStory={setStoryModal}
+          />
+        )}
         {activeGame === null && section === null && (
           <div className="kids-hub">
             <div className="kids-hero">
@@ -333,12 +466,28 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
                 {t('Skákskóli og ævintýri!', 'Chess School & Adventure!')} {avatar.emoji}
               </h1>
               <p>{t('Hvað viltu gera?', 'What do you want to do?')}</p>
+              <div className="kids-total-stars" title={t('Stjörnur sem þú hefur safnað af þeim sem hægt er að fá', 'Stars you collected out of all you can earn')}>
+                <strong>
+                  ⭐ {starProgress.earned} / {starProgress.total}
+                </strong>
+                <div className="kids-world-bar">
+                  <div className="kids-world-bar-fill" style={{ width: `${starProgressPct}%` }} />
+                </div>
+                <span>
+                  {t(`Eftir að safna: ${starProgress.total - starProgress.earned} ⭐`, `Still to collect: ${starProgress.total - starProgress.earned} ⭐`)}
+                </span>
+              </div>
             </div>
             <div className="kids-menu-grid">
               <button type="button" className="kids-menu-card card-gold" onClick={() => setSection('adventure')}>
                 <span className="kids-menu-emoji">🗺️</span>
                 <strong>{t('Ævintýrið', 'The Adventure')}</strong>
                 <span>{t('Sigraðu stjórana og vonda kallinn á kortinu!', 'Beat the bosses and the villain on the map!')}</span>
+              </button>
+              <button type="button" className="kids-menu-card card-sky" onClick={() => setSection('worlds')}>
+                <span className="kids-menu-emoji">🧭</span>
+                <strong>{t('Þrautaheimar', 'Puzzle Worlds')}</strong>
+                <span>{t('Veldu búning og leystu þrautir í heimi með þema!', 'Pick an outfit and solve puzzles in a themed world!')}</span>
               </button>
               <button type="button" className="kids-menu-card card-green" onClick={() => setSection('learn')}>
                 <span className="kids-menu-emoji">📚</span>
@@ -356,11 +505,53 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
 
         {activeGame === null && section === 'adventure' && (
           <AdventureMap
+            unlockAll={devUnlockAll}
             progress={progress}
             avatarEmoji={avatar.emoji}
             onTrain={startTraining}
             onFight={startFight}
             onBack={() => setSection(null)}
+            playerName={profile.name}
+            onIntroSeen={() => updateProgress((prev) => ({ ...prev, introSeen: true }))}
+          />
+        )}
+
+        {activeGame === null && section === 'worlds' && activeWorld === null && (
+          <PuzzleWorldMap
+            progress={progress}
+            avatarEmoji={avatar.emoji}
+            onPlay={(world) => {
+              setWorldTarget(getWorldPlayTarget(world, progress));
+              setActiveWorld(world);
+            }}
+            onEquip={equipOutfit}
+            onBack={() => setSection(null)}
+          />
+        )}
+
+        {activeGame === null && section === 'worlds' && activeWorld !== null && worldTarget?.type === 'puzzles' && (
+          <KidsLessonGame
+            key={`world-${activeWorld.id}`}
+            puzzles={worldTarget.puzzles}
+            packEmoji={activeWorld.emoji}
+            packTitleIs={activeWorld.nameIs}
+            packTitleEn={activeWorld.nameEn}
+            completedIds={progress.completedLessons}
+            muted={progress.muted}
+            onSolved={handleSolvedLesson}
+            onBack={() => setActiveWorld(null)}
+          />
+        )}
+
+        {activeGame === null && section === 'worlds' && activeWorld !== null && worldTarget?.type === 'mate-school' && (
+          <MateSchoolGame
+            unlockAll={devUnlockAll}
+            key={`world-mate-${activeWorld.id}-${worldTarget.mode}`}
+            initialMode={worldTarget.mode}
+            wins={progress.mateSchoolWins}
+            muted={progress.muted}
+            onWin={handleWinMateSchool}
+            onBack={() => setActiveWorld(null)}
           />
         )}
 
@@ -421,7 +612,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
               </p>
             </div>
 
-            <h3 className="kids-group-title">{t('Grunnur', 'Basics')}</h3>
+            {renderGroupTitle('basics')}
               <div className="kids-games-grid">
                 <button
                   type="button"
@@ -524,7 +715,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
                 </button>
               </div>
 
-            <h3 className="kids-group-title">{t('Byrjun og leikáætlun', 'Openings & plans')}</h3>
+            {renderGroupTitle('openings')}
               <div className="kids-games-grid">
                   <button
                     type="button"
@@ -548,12 +739,65 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
                 {LESSON_PACKS.filter((p) => ['golden-rules','king-safety','scholars-mate','good-trades'].includes(p.id)).map(renderPackCard)}
               </div>
 
-            <h3 className="kids-group-title">{t('Taktík', 'Tactics')}</h3>
+            {renderGroupTitle('tactics')}
               <div className="kids-games-grid">
                 {LESSON_PACKS.filter((p) => ['forks','pins-skewers','mate-in-2'].includes(p.id)).map(renderPackCard)}
               </div>
 
-            <h3 className="kids-group-title">{t('Meistaraþrautir', 'Master puzzles')}</h3>
+            {renderGroupTitle('mates')}
+              <div className="kids-games-grid">
+                <button
+                  type="button"
+                  className="kids-game-card card-orange kids-card-wide"
+                  onClick={() => setActiveGame('mate-school')}
+                >
+                  <div className="kids-card-emoji">🎓</div>
+                  <div className="kids-card-body">
+                    <h3>{t('Mátskólinn: 2 hrókar, drottning og 1 hrókur', 'Mate School: 2 Rooks, Queen and 1 Rook')}</h3>
+                    <p>
+                      {t(
+                        'Lærðu skref fyrir skref að máta — hver æfing opnast þegar þú hefur klárað þá á undan!',
+                        'Learn to checkmate step by step — each lesson opens when you finish the one before!',
+                      )}
+                    </p>
+                    <span className="kids-card-progress">
+                      🏆 {Object.values(progress.mateSchoolWins).reduce((a, b) => a + b, 0)} {t('sigrar', 'wins')}
+                    </span>
+                  </div>
+                </button>
+                {LESSON_PACKS.filter((p) => ['basic-mates','mate-patterns'].includes(p.id)).map(renderPackCard)}
+              </div>
+
+            {renderGroupTitle('pawns')}
+              <div className="kids-games-grid">
+                <button
+                  type="button"
+                  className="kids-game-card card-green kids-card-wide"
+                  onClick={() => setActiveGame('pawn-school')}
+                >
+                  <div className="kids-card-emoji">♟️</div>
+                  <div className="kids-card-body">
+                    <h3>{t('Peðsendatafl: spilaðu peðið upp!', 'Pawn endings: play the pawn up!')}</h3>
+                    <p>
+                      {t(
+                        'Tefldu þar til peðið verður drottning — og lærðu líka að verjast og halda jafntefli!',
+                        'Play until the pawn becomes a Queen — and learn to defend and hold the draw too!',
+                      )}
+                    </p>
+                    <span className="kids-card-progress">
+                      ⭐ {progress.completedPawnEndings.length} / {PAWN_ENDING_LEVELS.length}
+                    </span>
+                  </div>
+                </button>
+                {LESSON_PACKS.filter((p) => ['pawn-endings'].includes(p.id)).map(renderPackCard)}
+              </div>
+
+            {renderGroupTitle('traps')}
+              <div className="kids-games-grid">
+                {LESSON_PACKS.filter((p) => ['opening-traps'].includes(p.id)).map(renderPackCard)}
+              </div>
+
+            {renderGroupTitle('master')}
               <div className="kids-games-grid">
                 {LESSON_PACKS.filter((p) => ['mixed-master'].includes(p.id)).map(renderPackCard)}
               </div>
@@ -596,7 +840,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
 
         {activeGame === 'star-hunt' && (
           <StarHuntGame
-            completedIds={progress.completedStarHunt}
+            completedIds={adventureIds(progress.completedStarHunt)}
             muted={progress.muted}
             onCompleteLevel={handleCompleteStarHunt}
             onBack={() => setActiveGame(null)}
@@ -607,7 +851,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           <KidsPuzzleGame
             key="free-food"
             kind="free-food"
-            completedIds={progress.completedFreeFood}
+            completedIds={adventureIds(progress.completedFreeFood)}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('free-food', id, firstTime, streak)
@@ -620,7 +864,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           <KidsPuzzleGame
             key="save-piece"
             kind="save-piece"
-            completedIds={progress.completedSavePiece}
+            completedIds={adventureIds(progress.completedSavePiece)}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('save-piece', id, firstTime, streak)
@@ -633,11 +877,30 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
           <KidsPuzzleGame
             key="mate-in-1"
             kind="mate-in-1"
-            completedIds={progress.completedMateIn1}
+            completedIds={adventureIds(progress.completedMateIn1)}
             muted={progress.muted}
             onSolved={(id, firstTime, streak) =>
               handleSolvedPuzzle('mate-in-1', id, firstTime, streak)
             }
+            onBack={() => setActiveGame(null)}
+          />
+        )}
+
+        {activeGame === 'mate-school' && (
+          <MateSchoolGame
+            unlockAll={devUnlockAll}
+            wins={progress.mateSchoolWins}
+            muted={progress.muted}
+            onWin={handleWinMateSchool}
+            onBack={() => setActiveGame(null)}
+          />
+        )}
+
+        {activeGame === 'pawn-school' && (
+          <PawnEndingGame
+            completedIds={progress.completedPawnEndings}
+            muted={progress.muted}
+            onSolved={handleSolvedPawnEnding}
             onBack={() => setActiveGame(null)}
           />
         )}
@@ -667,6 +930,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             botWins={progress.botWins}
             botRecords={progress.botRecords}
             initialBotId={fightNode.botId}
+            strengthBotId={fightNode.strengthBotId}
             muted={progress.muted}
             onWinBot={handleWinBot}
             onChallengeResult={handleChallengeResult}
@@ -700,7 +964,7 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
             packEmoji={activeLessonMeta.emoji}
             packTitleIs={activeLessonMeta.titleIs}
             packTitleEn={activeLessonMeta.titleEn}
-            completedIds={progress.completedLessons}
+            completedIds={adventureIds(progress.completedLessons)}
             muted={progress.muted}
             onSolved={handleSolvedLesson}
             onBack={() => setActiveGame(null)}
@@ -710,6 +974,69 @@ export function KidsApp({ profile, onSwitchProfile, language, onChangeLanguage }
 
       {activeGame !== null && activeGame !== 'adventure-boss' && activeGame !== 'bots-challenge' && (
         <FriendHelper emoji={avatar.emoji} stars={progress.stars} />
+      )}
+
+      {rewardModal && (
+        <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="kids-modal-card kids-unlock-modal">
+            <div className="kids-unlock-emoji">{rewardModal.emoji}</div>
+            <h2>{t('Verðlaun! Þú kláraðir allt! 🏅', 'Reward! You finished everything! 🏅')}</h2>
+            <p className="kids-unlock-name">
+              {lang === 'en' ? rewardModal.rewardEn : rewardModal.rewardIs} (+{rewardModal.bonusStars} ⭐)
+            </p>
+            <p>{lang === 'en' ? rewardModal.nameEn : rewardModal.nameIs}</p>
+            <div className="kids-modal-actions">
+              <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={() => setRewardModal(null)}>
+                {t('Frábært!', 'Awesome!')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {storyModal && (
+        <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="kids-modal-card kids-unlock-modal">
+            <div className="kids-unlock-emoji">{storyModal.emoji}</div>
+            <h2>📖 {t('Sagan heldur áfram...', 'The story continues...')}</h2>
+            <p>{fillName(lang === 'en' ? storyModal.enText : storyModal.isText, profile.name)}</p>
+            {storyModal.reaction && (
+              <p className="kids-hrollur-says">😈 {fillName(lang === 'en' ? storyModal.reaction.enText : storyModal.reaction.isText, profile.name)}</p>
+            )}
+            <div className="kids-modal-actions">
+              <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={() => setStoryModal(null)}>
+                {t('Áfram!', 'Onward!')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {unlockedOutfit && (
+        <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="kids-modal-card kids-unlock-modal">
+            <div className="kids-unlock-emoji">{unlockedOutfit.emoji}</div>
+            <h2>{t('Nýr búningur opnaðist!! 🎉', 'New outfit unlocked!! 🎉')}</h2>
+            <p className="kids-unlock-name">
+              {lang === 'en' ? unlockedOutfit.nameEn : unlockedOutfit.nameIs}
+            </p>
+            <div className="kids-modal-actions">
+              <button
+                type="button"
+                className="kids-btn kids-btn-success kids-btn-lg"
+                onClick={() => {
+                  equipOutfit(unlockedOutfit);
+                  setUnlockedOutfit(null);
+                }}
+              >
+                {t('Vera í honum!', 'Wear it!')} {unlockedOutfit.emoji}
+              </button>
+              <button type="button" className="kids-btn kids-btn-soft" onClick={() => setUnlockedOutfit(null)}>
+                {t('Áfram!', 'Keep playing!')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {unlockedModal && (

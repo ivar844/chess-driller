@@ -58,6 +58,8 @@ export function KidsLessonGame({
 
   const [puzzleIdx, setPuzzleIdx] = useState(initialIdx);
   const puzzle = puzzles[puzzleIdx] ?? puzzles[0];
+  const playerColor = puzzle.playerColor ?? 'w';
+  const playerSide = playerColor === 'b' ? 'black' : 'white';
 
   const [currentFen, setCurrentFen] = useState(puzzle.fen);
   const [lastMove, setLastMove] = useState<[Key, Key] | undefined>(undefined);
@@ -68,6 +70,7 @@ export function KidsLessonGame({
   const [alertShapes, setAlertShapes] = useState<DrawShape[]>([]);
   const [streak, setStreak] = useState(0);
   const [hadMistake, setHadMistake] = useState(false);
+  const [packComplete, setPackComplete] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: 'neutral' | 'good' | 'oops' | 'win';
     text: string;
@@ -98,6 +101,7 @@ export function KidsLessonGame({
       setHintStep(0);
       setAlertShapes([]);
       setHadMistake(false);
+      setPackComplete(false);
       setLastMove(undefined);
       setFeedback({
         kind: 'neutral',
@@ -135,7 +139,7 @@ export function KidsLessonGame({
   const dests = useMemo(() => {
     if (solved || !waitingUser) return new Map<Key, Key[]>();
     const c = new Chess(currentFen);
-    if (c.turn() !== 'w') return new Map<Key, Key[]>();
+    if (c.turn() !== playerColor) return new Map<Key, Key[]>();
     return getLegalDests(c);
   }, [currentFen, solved, waitingUser]);
 
@@ -169,6 +173,26 @@ export function KidsLessonGame({
     return out;
   }, [alertShapes, expectedUci, hintStep, puzzle.focusSquares, puzzle.threatArrows, solutionStep, solved, waitingUser]);
 
+  const playLine = (startFen: string, moves: string[], onDone: () => void) => {
+    const chess = new Chess(startFen);
+    let index = 0;
+    const playNext = () => {
+      if (index >= moves.length) {
+        onDone();
+        return;
+      }
+      const mv = applyUciMove(chess, moves[index]);
+      index += 1;
+      if (mv) {
+        setCurrentFen(chess.fen());
+        setLastMove([mv.from as Key, mv.to as Key]);
+        playKidsSound('move', muted);
+      }
+      timerRef.current = window.setTimeout(playNext, 850);
+    };
+    timerRef.current = window.setTimeout(playNext, 700);
+  };
+
   const finishPuzzle = (finalFen: string, from: Key, to: Key) => {
     setCurrentFen(finalFen);
     setLastMove([from, to]);
@@ -176,6 +200,11 @@ export function KidsLessonGame({
     setSolved(true);
     setWaitingUser(false);
     playKidsSound('win', muted);
+
+    if (puzzle.showLineUci) {
+      // Show on the board why the move works
+      playLine(finalFen, puzzle.showLineUci, () => undefined);
+    }
 
     const wasClean = !hadMistake && hintStep < 2;
     const nextStreak = wasClean ? streak + 1 : 1;
@@ -192,12 +221,23 @@ export function KidsLessonGame({
       }
     }
 
+    const firstTime = !completedIds.includes(puzzle.id);
+    const completesPack =
+      !examConfig && firstTime && puzzles.every((p) => p.id === puzzle.id || completedIds.includes(p.id));
+    setPackComplete(completesPack);
+
     setFeedback({
       kind: 'win',
-      text: lang === 'en' ? puzzle.explainEn : puzzle.explainIs,
+      text: completesPack
+        ? `${lang === 'en' ? puzzle.explainEn : puzzle.explainIs} ${t(
+            '🏆 Þú hefur lokið öllum þrautunum í þessum pakka!',
+            '🏆 You have finished every puzzle in this pack!',
+          )}`
+        : lang === 'en'
+          ? puzzle.explainEn
+          : puzzle.explainIs,
     });
 
-    const firstTime = !completedIds.includes(puzzle.id);
     onSolved(puzzle.id, firstTime, nextStreak);
   };
 
@@ -257,9 +297,35 @@ export function KidsLessonGame({
     }
 
     // Wrong move
-    playKidsSound('oops', muted);
+    const mistake = puzzle.mistakeLines?.find(
+      (m) => (m.step ?? 0) === solutionStep && m.move.slice(0, 4) === playedUci.slice(0, 4),
+    );
     setHadMistake(true);
     setStreak(0);
+    setAlertShapes([]);
+
+    if (mistake) {
+      // Show on the board what goes wrong, then put the pieces back
+      const fenBefore = currentFen;
+      const lastMoveBefore = lastMove;
+      playKidsSound('oops', muted);
+      setWaitingUser(false);
+      setCurrentFen(chess.fen());
+      setLastMove([from, to]);
+      setFeedback({ kind: 'oops', text: t('Sjáðu hvað gerist á borðinu... 👀', 'Watch what happens on the board... 👀') });
+      playLine(chess.fen(), mistake.continuation, () => {
+        setFeedback({ kind: 'oops', text: lang === 'en' ? mistake.noteEn : mistake.noteIs });
+        timerRef.current = window.setTimeout(() => {
+          setCurrentFen(fenBefore);
+          setLastMove(lastMoveBefore);
+          setWaitingUser(true);
+          setFeedback({ kind: 'neutral', text: t('Prófaðu aftur! Finndu betri leik. 💪', 'Try again! Find a better move. 💪') });
+        }, 2600);
+      });
+      return;
+    }
+
+    playKidsSound('oops', muted);
     setAlertShapes([{ orig: from, dest: to, brush: 'red' }]);
     setFeedback({
       kind: 'oops',
@@ -286,13 +352,48 @@ export function KidsLessonGame({
     });
   };
 
+  const findNextUnfinishedIdx = (): number => {
+    for (let step = 1; step <= puzzles.length; step++) {
+      const idx = (puzzleIdx + step) % puzzles.length;
+      if (!completedIds.includes(puzzles[idx].id) && idx !== puzzleIdx) return idx;
+    }
+    return -1;
+  };
+
   const handleNext = () => {
     if (examConfig && puzzleIdx >= puzzles.length - 1) {
       setExamFinished(true);
       return;
     }
-    const nextIdx = puzzleIdx < puzzles.length - 1 ? puzzleIdx + 1 : 0;
-    loadPuzzle(puzzles[nextIdx], nextIdx);
+    if (examConfig) {
+      loadPuzzle(puzzles[puzzleIdx + 1], puzzleIdx + 1);
+      return;
+    }
+    if (packComplete) {
+      onBack();
+      return;
+    }
+    if (puzzleIdx < puzzles.length - 1) {
+      loadPuzzle(puzzles[puzzleIdx + 1], puzzleIdx + 1);
+      return;
+    }
+    const unfinishedIdx = findNextUnfinishedIdx();
+    if (unfinishedIdx >= 0) {
+      loadPuzzle(puzzles[unfinishedIdx], unfinishedIdx);
+      return;
+    }
+    onBack();
+  };
+
+  const nextButtonLabel = (): string => {
+    if (examConfig) {
+      return puzzleIdx < puzzles.length - 1
+        ? t('Næsta þraut!', 'Next puzzle!')
+        : t('Sjá einkunn prófs! 🏅', 'See belt test result! 🏅');
+    }
+    if (packComplete) return t('Þú hefur lokið! Velja nýjar þrautir', 'All done! Pick new puzzles');
+    if (puzzleIdx < puzzles.length - 1 || findNextUnfinishedIdx() >= 0) return t('Næsta þraut!', 'Next puzzle!');
+    return t('Velja nýjar þrautir', 'Pick new puzzles');
   };
 
   const totalSteps = Math.ceil(puzzle.solutionUci.length / 2);
@@ -383,10 +484,10 @@ export function KidsLessonGame({
           <div className="kids-board-wrap">
             <Board
               fen={currentFen}
-              orientation="white"
-              turnColor="white"
+              orientation={playerSide}
+              turnColor={currentFen.split(' ')[1] === 'b' ? 'black' : 'white'}
               dests={dests}
-              movableColor={waitingUser && !solved ? 'white' : undefined}
+              movableColor={waitingUser && !solved ? playerSide : undefined}
               lastMove={lastMove}
               shapes={shapes}
               onMove={handleMove}
@@ -412,12 +513,7 @@ export function KidsLessonGame({
                   className="kids-btn kids-btn-success kids-btn-lg"
                   onClick={handleNext}
                 >
-                  {puzzleIdx < puzzles.length - 1
-                    ? t('Næsta þraut!', 'Next puzzle!')
-                    : examConfig
-                      ? t('Sjá einkunn prófs! 🏅', 'See belt test result! 🏅')
-                      : t('Spila aftur!', 'Play again!')}{' '}
-                  <ChevronRight size={22} />
+                  {nextButtonLabel()} <ChevronRight size={22} />
                 </button>
               )}
 

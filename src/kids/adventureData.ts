@@ -1,6 +1,6 @@
 import { BOT_REALMS, KIDS_BOTS, type KidsBotProfile } from './kidsBots';
 import type { KidsGameId, KidsProgress } from './kidsStorage';
-import { getLessonsForPack, type KidsLessonPackId } from './lessonData';
+import type { KidsLessonPackId } from './lessonData';
 
 export type TrainingGame = 'star-hunt' | 'free-food' | 'save-piece' | 'mate-in-1' | `lesson:${KidsLessonPackId}`;
 export type FightKind = 'henchman' | 'mini' | 'boss' | 'giant';
@@ -21,6 +21,8 @@ export interface FightNode {
   id: string;
   kind: FightKind;
   botId: string;
+  /** Plays with the strength of this bot instead of its own */
+  strengthBotId?: string;
   stars: number;
 }
 
@@ -46,7 +48,7 @@ const TRAIN_META: Record<string, { emoji: string; nameIs: string; nameEn: string
   'mate-in-1': { emoji: '👑', nameIs: 'Mát í 1', nameEn: 'Mate in 1' },
   'golden-rules': { emoji: '🌟', nameIs: 'Gullnu reglurnar', nameEn: 'Golden Rules' },
   'king-safety': { emoji: '🏰', nameIs: 'Öryggi kóngsins', nameEn: 'King Safety' },
-  'scholars-mate': { emoji: '🎓', nameIs: 'Skólamát', nameEn: "Scholar's Mate" },
+  'scholars-mate': { emoji: '🎓', nameIs: 'Heimaskítsmát', nameEn: "Scholar's Mate" },
   'good-trades': { emoji: '⚖️', nameIs: 'Góð skipti', nameEn: 'Good Trades' },
   forks: { emoji: '🍴', nameIs: 'Gafflar', nameEn: 'Forks' },
   'pins-skewers': { emoji: '📌', nameIs: 'Leppun og röntgen', nameEn: 'Pins & Skewers' },
@@ -60,9 +62,9 @@ function train(id: string, game: TrainingGame, need: number): TrainNode {
   return { type: 'train', id, game, need, ...meta };
 }
 
-function fight(id: string, kind: FightKind, botIndex: number): FightNode {
+function fight(id: string, kind: FightKind, botIndex: number, strengthBotId?: string): FightNode {
   const stars = { henchman: 3, mini: 5, boss: 8, giant: 15 }[kind];
-  return { type: 'fight', id, kind, botId: KIDS_BOTS[botIndex].id, stars };
+  return { type: 'fight', id, kind, botId: KIDS_BOTS[botIndex].id, strengthBotId, stars };
 }
 
 // Bots are ordered easiest to hardest, 9 per realm (see kidsBots.ts).
@@ -116,7 +118,7 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
       fight('w4-4', 'henchman', 31),
       train('w4-5', 'lesson:mate-in-2', 3),
       fight('w4-6', 'mini', 33),
-      fight('w4-7', 'boss', 35),
+      fight('w4-7', 'boss', 34),
     ],
   },
   {
@@ -124,13 +126,13 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
     realm: 4,
     nodes: [
       train('w5-1', 'lesson:mixed-master', 3),
-      fight('w5-2', 'henchman', 38),
+      fight('w5-2', 'henchman', 35),
       train('w5-3', 'lesson:mate-in-2', 6),
-      fight('w5-4', 'henchman', 40),
+      fight('w5-4', 'henchman', 36),
       train('w5-5', 'lesson:mixed-master', 6),
-      fight('w5-6', 'mini', 42),
-      fight('w5-7', 'boss', 43),
-      fight('w5-8', 'giant', 44),
+      fight('w5-6', 'mini', 37),
+      fight('w5-7', 'boss', 38),
+      fight('w5-8', 'giant', 39),
     ],
   },
 ];
@@ -138,20 +140,8 @@ export const ADVENTURE_WORLDS: AdventureWorld[] = [
 export const ALL_ADVENTURE_NODES: AdventureNode[] = ADVENTURE_WORLDS.flatMap((w) => w.nodes);
 
 export function getTrainingDone(node: TrainNode, progress: KidsProgress): number {
-  switch (node.game) {
-    case 'star-hunt':
-      return progress.completedStarHunt.length;
-    case 'free-food':
-      return progress.completedFreeFood.filter((id) => !id.startsWith('ff-rand-')).length;
-    case 'save-piece':
-      return progress.completedSavePiece.filter((id) => !id.startsWith('sp-rand-')).length;
-    case 'mate-in-1':
-      return progress.completedMateIn1.length;
-    default: {
-      const packId = node.game.slice('lesson:'.length) as KidsLessonPackId;
-      return getLessonsForPack(packId).filter((p) => progress.completedLessons.includes(p.id)).length;
-    }
-  }
+  const solved = progress.adventureSolved[node.id] ?? [];
+  return solved.filter((id) => !id.includes('-rand-')).length;
 }
 
 export function isNodeDone(node: AdventureNode, progress: KidsProgress): boolean {
@@ -159,16 +149,20 @@ export function isNodeDone(node: AdventureNode, progress: KidsProgress): boolean
   return getTrainingDone(node, progress) >= node.need;
 }
 
-/** A node is open when every node before it (in all worlds) is done. Everything is open in `npm run dev`. */
-export const ADVENTURE_ALL_OPEN = import.meta.env.DEV;
-
-export function isNodeOpen(node: AdventureNode, progress: KidsProgress): boolean {
-  if (ADVENTURE_ALL_OPEN) return true;
+/** A node is open when every node before it (in all worlds) is done. `unlockAll` is a dev-only testing aid. */
+export function isNodeOpen(node: AdventureNode, progress: KidsProgress, unlockAll = false): boolean {
+  if (unlockAll) return true;
   for (const other of ALL_ADVENTURE_NODES) {
     if (other.id === node.id) return true;
     if (!isNodeDone(other, progress)) return false;
   }
   return false;
+}
+
+/** Done nodes plus the one that is open right now. Later nodes stay hidden. */
+export function getVisibleNodes(world: AdventureWorld, progress: KidsProgress, unlockAll = false): AdventureNode[] {
+  if (unlockAll) return world.nodes;
+  return world.nodes.filter((node) => isNodeDone(node, progress) || isNodeOpen(node, progress));
 }
 
 export function getFightBot(node: FightNode): KidsBotProfile {
@@ -235,7 +229,119 @@ export const WORLD_STORY: Record<string, { isText: string; enText: string }> = {
     enText: 'The castle is full of the Shadow King’s guards.',
   },
   w5: {
-    isText: 'Í Drekahellinum bíður Skuggakóngurinn sjálfur — Meistari Máni!',
-    enText: 'The Shadow King himself waits in the Dragon Cave — Master Max!',
+    isText: 'Í Drekahellinum bíður Skuggakóngurinn sjálfur — hinn ógurlegi Hrollur! Enginn hefur sigrað hann og komið aftur.',
+    enText: 'The Shadow King himself waits in the Dragon Cave — the dreadful Dread! Nobody has beaten him and come back.',
+  },
+};
+
+/** Story shown after beating a mini boss, boss or the giant boss for the first time */
+export const FIGHT_STORY: Record<string, { isText: string; enText: string }> = {
+  'w1-6': {
+    isText: 'Fróði froskur kvakar: „Skuggakóngurinn skipaði okkur að stela öllum skákmönnunum! Hann geymir þá langt í burtu.“',
+    enText: 'Freddy Frog croaks: “The Shadow King ordered us to steal every chess piece! He keeps them far away.”',
+  },
+  'w1-7': {
+    isText: 'Palli peð missir hattinn og stynur: „Skuggakóngurinn heitir réttu nafni Hrollur og hann býr í Drekahellinum. Farðu inn í Skóginn — þar leynast fleiri skúrkar!“',
+    enText: 'Paul Pawn drops his hat and groans: “The Shadow King’s real name is Dread and he lives in the Dragon Cave. Go into the Forest — more henchmen hide there!”',
+  },
+  'w2-6': {
+    isText: 'Bjössi björn urrar lágt: „Hrollur lofaði okkur ótakmörkuðu hunangi ef við hjálpuðum honum. En ég sé núna að hann laug.“',
+    enText: 'Bruno Bear growls softly: “Dread promised us endless honey if we helped him. But now I see he lied.”',
+  },
+  'w2-7': {
+    isText: 'Rúna riddari lyftir sverðinu í kveðju: „Vel gert, {name}! Þú ert hugrakkur! Hrollur er hræddur við einn hlut — hugrakka krakka. Haltu áfram í Ævintýradalinn!“',
+    enText: 'Ruby Knight salutes with her sword: “Well done, {name}! You are brave! Dread fears only one thing — brave kids. Keep going to Fairytale Valley!”',
+  },
+  'w3-6': {
+    isText: 'Steinn Steindór brotnar í sundur og tístir: „Hrollur galdraði mig úr steini svo ég gæti ekki hugsað sjálfur. Takk fyrir að frelsa mig!“',
+    enText: 'Rocky Stone crumbles and squeaks: “Dread turned me to stone so I could not think for myself. Thank you for freeing me!”',
+  },
+  'w3-7': {
+    isText: 'Benni biskup hneigir sig: „Galdurinn er rofinn, {name}! Nú sjá allir í dalnum að Hrollur er ekki ósigrandi. Kastalinn er næstur — og hann er fullur af vörðum.“',
+    enText: 'Ben Bishop bows: “The spell is broken, {name}! Now everyone in the valley can see that Dread is not unbeatable. The Castle is next — and it is full of guards.”',
+  },
+  'w4-6': {
+    isText: 'Prinsessa Perla réttir þér lykil: „Þetta er lykillinn að kastalahliðinu. Hrollur læsti alla skákmennina inni í kjallaranum!“',
+    enText: 'Princess Pearl hands you a key: “This is the key to the castle gate. Dread locked all the chess pieces in the cellar!”',
+  },
+  'w4-7': {
+    isText: 'Halla hrókur skellir sér á ennið: „Ég vaktaði kjallarann í mörg ár! Hrollur bíður ykkar í Drekahellinum, á bakvið eldinn. Nú er komið að stóru stundinni.“',
+    enText: 'Hannah Rook slaps her forehead: “I guarded the cellar for years! Dread is waiting for you in the Dragon Cave, behind the fire. The big moment is here.”',
+  },
+  'w5-6': {
+    isText: 'Eldur Eiríkur púar og slokknar: „Hrollur er fyrir aftan mig. Hann hlær aldrei, en hann skelfist ef þú teflir vel. Mundu allt sem þú hefur lært!“',
+    enText: 'Blaze puffs and fizzles out: “Dread is right behind me. He never laughs, but he trembles when you play well. Remember everything you have learned!”',
+  },
+  'w5-7': {
+    isText: 'Drekadrottning Draumey hnígur niður: „Ég hef varið Hroll lengi. Núna veit ég að þú ert sterkari. Farðu — hann bíður þín í djúpinu og ég segi þér: hann er mun stærri en hann sýnist.“',
+    enText: 'Queen Draco sinks down: “I have guarded Dread for a long time. Now I know you are stronger. Go — he waits in the depths, and I warn you: he is much bigger than he looks.”',
+  },
+  'w5-8': {
+    isText: 'Hrollur hinn ógurlegi hrynur saman og skuggarnir hverfa! Allir skákmennirnir losna úr búrinu og dansa um hellinn. Ríkið er frjálst og þú, {name}, ert hetjan sem bjargaði því. 🎉',
+    enText: 'Dread the dreadful collapses and the shadows vanish! Every chess piece breaks free of the cage and dances around the cave. The kingdom is free and you, {name}, are the hero who saved it. 🎉',
+  },
+};
+
+/** Replaces `{name}` in story texts with the player's name (names are used as-is, no Icelandic declension). */
+export function fillName(text: string, name: string): string {
+  return text.split('{name}').join(name);
+}
+
+export const INTRO_STORY: Array<{ isText: string; enText: string }> = [
+  {
+    isText: 'Einu sinni var ríki þar sem skákmennirnir lifðu í friði: kóngar, drottningar, hrókar, biskupar, riddarar og peð.',
+    enText: 'Once upon a time there was a kingdom where the chess pieces lived in peace: kings, queens, rooks, bishops, knights and pawns.',
+  },
+  {
+    isText: 'Svo kom Hrollur, Skuggakóngurinn. Hann býr í Drekahellinum og stal ÖLLUM skákmönnum ríkisins. Hann vill að enginn kunni að tefla!',
+    enText: 'Then came Dread, the Shadow King. He lives in the Dragon Cave and stole ALL the chess pieces of the kingdom. He wants nobody to know how to play!',
+  },
+  {
+    isText: 'Nú er röðin komin að þér, {name}. Æfðu þig, sigraðu skúrkana hans á túninu, í skóginum, í dalnum og í kastalanum — og loks Hroll sjálfan.',
+    enText: 'Now it is your turn, {name}. Practise, beat his henchmen in the meadow, the forest, the valley and the castle — and finally Dread himself.',
+  },
+];
+
+/** Dread's reaction after a mini boss or boss falls: he already knew, and he has a plan */
+export const HROLLUR_REACTION: Record<string, { isText: string; enText: string }> = {
+  'w1-6': {
+    isText: 'Úr fjarlægð heyrist djúp rödd: „Hmm... {name}, Hrollur verður ekki ánægður með þetta. En þetta var bara fyrsta skrefið.“',
+    enText: 'A deep voice is heard from far away: “Hmm... {name}, Dread will not be happy about this. But this was only the first step.”',
+  },
+  'w1-7': {
+    isText: 'Hrollur hlær kuldalega: „Jæja, {name}, heldurðu að þú náir að stoppa mig og mína? Ég vissi að þú kæmist svona langt, en ég er með plan!“',
+    enText: 'Dread laughs coldly: “Well, {name}, do you think you can stop me and mine? I knew you would get this far, but I have a plan!”',
+  },
+  'w2-6': {
+    isText: 'Hrollur urrar í fjarska: „Björninn var of linur. Ég er með betri verði á leiðinni...“',
+    enText: 'Dread growls in the distance: “The bear was too soft. I have better guards on the way...”',
+  },
+  'w2-7': {
+    isText: 'Hrollur skellir hnefanum í borðið: „{name}, Hrollur verður EKKI ánægður! Ég vissi að hetjan væri á leiðinni og ég hef þegar útbúið galdra handa þér í dalnum.“',
+    enText: 'Dread slams his fist on the table: “{name}, Dread is NOT happy! I knew the hero was coming and I have already prepared spells for you in the valley.”',
+  },
+  'w3-6': {
+    isText: '„Steinninn var bara upphitun,“ hvíslar Hrollur. „Ég er með plan — og það er miklu verra.“',
+    enText: '“The stone was only a warm-up,” whispers Dread. “I have a plan — and it is much worse.”',
+  },
+  'w3-7': {
+    isText: '„Dalurinn var aldrei mikilvægur,“ hrópar Hrollur. „Ég vissi að þú myndir sigra. En heldurðu að þú getir stöðvað það sem bíður í kastalanum?“',
+    enText: '“The valley never mattered,” shouts Dread. “I knew you would win. But do you think you can stop what waits in the castle?”',
+  },
+  'w4-6': {
+    isText: 'Hrollur öskrar úr kjallaranum: „Hver gaf prinsessunni lykilinn?! Ég vissi þetta, en ég er með plan B!“',
+    enText: 'Dread screams from the cellar: “Who gave the princess the key?! I knew this, but I have a plan B!”',
+  },
+  'w4-7': {
+    isText: 'Eldur blossar í fjarska og Hrollur hlær: „Þú ert kominn alla leið! Hrollur vissi þetta allan tímann — og ég á eitt plan eftir. Þú kemst aldrei framhjá drekunum mínum!“',
+    enText: 'Fire flares in the distance and Dread laughs: “You made it all the way! Dread knew this all along — and I have one plan left. You will never get past my dragons!”',
+  },
+  'w5-6': {
+    isText: 'Jörðin skelfur. „Hrollur verður MJÖG óánægður!“ rymur röddin. „En ég er ekki hræddur. Ég er með plan sem enginn hefur nokkurn tímann séð!“',
+    enText: 'The ground shakes. “Dread will be VERY unhappy!” the voice rumbles. “But I am not afraid. I have a plan nobody has ever seen!”',
+  },
+  'w5-7': {
+    isText: 'Dyrnar að innsta hellinum opnast sjálfar. Hrollur stendur í skugganum: „Velkominn, {name}. Ég vissi þetta — og nú sérðu planið mitt: ég er risastór! Heldurðu að þú getir stöðvað mig?“',
+    enText: 'The doors to the innermost cave open by themselves. Dread stands in the shadows: “Welcome, {name}. I knew this — and now you see my plan: I am huge! Do you think you can stop me?”',
   },
 };

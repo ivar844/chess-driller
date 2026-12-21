@@ -1857,3 +1857,223 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   order: 2;
 }
+
+/* Tips are shown big near the top so kids notice them; cheers stay small by the friend */
+.kids-friend-bubble.tip {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border-radius: 18px;
+  border: 3px solid #facc15;
+  font-size: 1.1rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  z-index: 60;
+  pointer-events: none;
+}
+
+.kids-next-lesson-prompt {
+  margin: 0;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Puzzle worlds & outfits */
+.kids-outfit-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.kids-outfit-tile {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: 3px solid #cbd5e1;
+  background: #fff;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.kids-outfit-tile.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kids-outfit-tile.equipped {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35);
+}
+
+.kids-world {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 3px solid #38bdf8;
+  background: #f0f9ff;
+}
+
+.kids-world.world-pirates {
+  border-color: #b45309;
+  background: linear-gradient(180deg, #e0f2fe, #fef3c7);
+}
+
+.kids-world h3 {
+  margin: 0 0 6px;
+}
+
+.kids-world-bar {
+  height: 14px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.kids-world-bar-fill {
+  height: 100%;
+  background: #22c55e;
+  transition: width 0.3s ease;
+}
+
+.kids-world-pct {
+  margin: 4px 0 10px;
+  font-weight: 800;
+  color: #475569;
+}
+
+.kids-world-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.kids-world-step {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border: 3px solid #cbd5e1;
+  font-weight: 800;
+  font-size: 1.3rem;
+}
+
+.kids-world-step.done {
+  border-color: #22c55e;
+  background: #ecfdf5;
+}
+
+.kids-world-step.here {
+  border-color: #facc15;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.6);
+}
+
+.kids-world-step-reward {
+  position: absolute;
+  right: -8px;
+  top: -10px;
+  font-size: 1.1rem;
+}
+.kids-world.world-space {
+  border-color: #4f46e5;
+  background: linear-gradient(180deg, #1e1b4b, #4338ca);
+  color: #fff;
+}
+
+.kids-world.world-space .kids-map-story,
+.kids-world.world-space .kids-world-pct {
+  color: #e0e7ff;
+}
+
+.kids-world.world-space .kids-world-step {
+  color: #1e293b;
+}
+.kids-world.world-castle {
+  border-color: #475569;
+  background: linear-gradient(180deg, #e2e8f0, #cbd5e1);
+}
+.kids-lesson-card {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.kids-lesson-steps {
+  margin: 8px 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.kids-lesson-tip {
+  margin: 6px 0 0;
+  font-style: italic;
+}
+/* Practice group rewards, total stars, adventure story */
+.kids-group-reward {
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.kids-group-reward.got {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.kids-total-stars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 360px;
+  margin: 10px auto 0;
+  font-size: 0.9rem;
+}
+
+.kids-total-stars strong {
+  font-size: 1.25rem;
+}
+
+.kids-map-story-done {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.2);
+}
+.kids-hrollur-says {
+  font-style: italic;
+  color: #7f1d1d;
+  font-weight: 700;
+}
+
+.kids-checklist-why {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.kids-adventure-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .kids-main {
+    padding-bottom: 110px;
+  }
+}

@@ -80,17 +80,17 @@ const BOT_ROSTER: Array<[string, string, string, string]> = [
   ['tomas', '🗼', 'Turn-Tómas', 'Tower Tim'],
   ['petur', '🤴', 'Prins Pétur', 'Prince Peter'],
   ['perla', '👸', 'Prinsessa Perla', 'Princess Pearl'],
-  ['hjalti', '🎖️', 'Hershöfðinginn Hjalti', 'General Gus'],
   ['halla', '🏰', 'Halla hrókur', 'Hannah Rook'],
-  ['elmar', '🦎', 'Eðlu-Elmar', 'Elmo Lizard'],
-  ['kari', '🐊', 'Krókó-Kári', 'Cory Croc'],
   ['soley', '🦂', 'Sporðdreka-Sóley', 'Sally Scorpion'],
-  ['snorri', '🐍', 'Snákurinn Snorri', 'Sid Snake'],
   ['hrafn', '🦈', 'Hákarla-Hrafn', 'Shane Shark'],
-  ['dagur', '🐲', 'Dreki Dagur', 'Drake Dragon'],
   ['eirikur', '🔥', 'Eldur Eiríkur', 'Blaze'],
   ['draumey', '🐉', 'Drekadrottning Draumey', 'Queen Draco'],
-  ['mani', '👑', 'Meistari Máni', 'Master Max'],
+  ['mani', '👹', 'Hrollur hinn ógurlegi', 'Dread the Dreadful'],
+  ['hjalti', '🎖️', 'Hershöfðinginn Hjalti', 'General Gus'],
+  ['elmar', '🦎', 'Eðlu-Elmar', 'Elmo Lizard'],
+  ['kari', '🐊', 'Krókó-Kári', 'Cory Croc'],
+  ['dagur', '🐲', 'Dreki Dagur', 'Drake Dragon'],
+  ['snorri', '🐍', 'Snákurinn Snorri', 'Sid Snake'],
 ];
 
 const TIER_DESCRIPTIONS: Array<[string, string]> = [
@@ -160,6 +160,22 @@ export const KIDS_BOTS: KidsBotProfile[] = BOT_ROSTER.map((_, i) => buildBot(i))
 
 export function getKidsBot(id: KidsBotId): KidsBotProfile {
   return KIDS_BOTS.find((b) => b.id === id) ?? KIDS_BOTS[0];
+}
+
+/** Keeps the look and name of `bot` but plays with the strength of another bot (e.g. an easier final boss). */
+export function withStrengthOf(bot: KidsBotProfile, strengthBotId?: KidsBotId): KidsBotProfile {
+  if (!strengthBotId) return bot;
+  const s = getKidsBot(strengthBotId);
+  return {
+    ...bot,
+    elo: s.elo,
+    useEngine: s.useEngine,
+    randomChance: s.randomChance,
+    skill: s.skill,
+    depth: s.depth,
+    multiPv: s.multiPv,
+    lineWeights: s.lineWeights,
+  };
 }
 
 export interface KidsBotRecord {

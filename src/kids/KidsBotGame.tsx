@@ -10,6 +10,8 @@ import { useLanguage, useText } from '../i18n';
 import { chooseBotMove, pickHeuristicMove } from './botBrain';
 import { BOT_MOODS, getBotReaction, type BotEvent } from './botTaunts';
 import { playKidsSound } from './kidsAudio';
+import { getKidsVariant, KIDS_VARIANTS, type KidsVariantId } from './kidsVariants';
+import { MiniVariantGame } from './MiniVariantGame';
 import {
   EMPTY_BOT_RECORD,
   BOT_REALMS,
@@ -18,6 +20,7 @@ import {
   type KidsBotId,
   type KidsBotProfile,
   type KidsBotRecord,
+  withStrengthOf,
 } from './kidsBots';
 import {
   findOpponentMateIn1,
@@ -46,6 +49,8 @@ interface KidsBotGameProps {
   onBack: () => void;
   /** Adventure boss fight: one fixed opponent, intro card instead of the opponent picker */
   fixedBot?: { kindIs: string; kindEn: string; emoji: string };
+  /** Plays with the strength of this bot instead of the chosen bot's own */
+  strengthBotId?: KidsBotId;
 }
 
 interface CoachGuardAlert {
@@ -109,6 +114,7 @@ export function KidsBotGame({
   onChallengeResult,
   onBack,
   fixedBot,
+  strengthBotId,
 }: KidsBotGameProps) {
   const t = useText();
   const lang = useLanguage();
@@ -116,8 +122,9 @@ export function KidsBotGame({
 
   const [screen, setScreen] = useState<'pick' | 'play'>('pick');
   const [botId, setBotId] = useState<KidsBotId>(initialBotId);
-  const bot = getKidsBot(botId);
-
+  const bot = withStrengthOf(getKidsBot(botId), strengthBotId);
+  const [variantId, setVariantId] = useState<KidsVariantId>('standard');
+  const variant = getKidsVariant(variantId);
   const [playerSide, setPlayerSide] = useState<'w' | 'b'>('w');
   const [coachGuard, setCoachGuard] = useState(true);
   const [history, setHistory] = useState<string[]>([START_FEN]);
@@ -283,7 +290,8 @@ export function KidsBotGame({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const nextBot = getKidsBot(nextBotId);
+    const nextBot = withStrengthOf(getKidsBot(nextBotId), strengthBotId);
+    const startFen = fixedBot ? START_FEN : variant.fen || START_FEN;
     let nextSide = requestedSide ?? playerSide;
     if (isChallenge) {
       nextSide = Math.random() < 0.5 ? 'w' : 'b';
@@ -291,10 +299,16 @@ export function KidsBotGame({
     playerMovesRef.current = 0;
     recordedRef.current = false;
 
+    if (variant.mini && !fixedBot) {
+      setBotId(nextBotId);
+      setScreen('play');
+      return;
+    }
+
     setScreen('play');
     setBotId(nextBotId);
     setPlayerSide(nextSide);
-    setHistory([START_FEN]);
+    setHistory([startFen]);
     setLastMove(undefined);
     setShapes([]);
     setPendingBlunder(null);
@@ -309,7 +323,7 @@ export function KidsBotGame({
     void engineRef.current?.newGame().catch(() => undefined);
 
     if (nextSide === 'b') {
-      triggerBotTurn(START_FEN, nextBot, 'b');
+      triggerBotTurn(startFen, nextBot, 'b');
     }
   };
 
@@ -588,6 +602,24 @@ export function KidsBotGame({
           )}
         </div>
 
+        <div className="kids-bot-options">
+          <div className="kids-side-toggle">
+            {KIDS_VARIANTS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                className={`kids-mini-pill ${v.id === variantId ? 'active' : ''}`}
+                onClick={() => setVariantId(v.id)}
+              >
+                {v.emoji} {lang === 'en' ? v.nameEn : v.nameIs}
+              </button>
+            ))}
+          </div>
+          <div className="kids-feedback-pill neutral">
+            <span>{lang === 'en' ? variant.descEn : variant.descIs}</span>
+          </div>
+        </div>
+
         <div className="kids-bot-picker">
           {BOT_REALMS.map((realm, realmIdx) => (
             <section key={realm.nameEn} className="kids-realm">
@@ -617,6 +649,23 @@ export function KidsBotGame({
           ))}
         </div>
       </div>
+    );
+  }
+
+  if (screen === 'play' && variant.mini && !fixedBot) {
+    return (
+      <MiniVariantGame
+        key={`${variant.mini}-${bot.id}`}
+        gameId={variant.mini}
+        bot={bot}
+        isChallenge={isChallenge}
+        record={botRecords[bot.id] ?? EMPTY_BOT_RECORD}
+        muted={muted}
+        onWin={() => onWinBot(bot.id)}
+        onResult={(result) => onChallengeResult(bot.id, result)}
+        onChooseOther={() => setScreen('pick')}
+        onBack={onBack}
+      />
     );
   }
 

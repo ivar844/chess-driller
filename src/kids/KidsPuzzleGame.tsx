@@ -175,6 +175,16 @@ export function KidsPuzzleGame({
     }
 
     if (kind === 'free-food') {
+      if (chess.isCheckmate()) {
+        celebrate(
+          chess.fen(),
+          from,
+          to,
+          t('SKÁKMÁT!! Enn betra en að taka mann! 🎉👑', 'CHECKMATE!! Even better than capturing a piece! 🎉👑'),
+        );
+        return;
+      }
+
       const check = isFreeCaptureMove(currentFen, from as Square, to as Square);
       if (check.isFree && check.capturedPiece && check.capturedPiece !== 'p') {
         const nameIs = pieceNameAccusativeDefiniteIs(check.capturedPiece);

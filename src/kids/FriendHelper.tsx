@@ -28,19 +28,19 @@ const CHEERS: Array<[string, string]> = [
 
 export function FriendHelper({ emoji, stars }: FriendHelperProps) {
   const t = useText();
-  const [message, setMessage] = useState<[string, string] | null>(null);
+  const [message, setMessage] = useState<{ text: [string, string]; tip: boolean } | null>(null);
   const prevStars = useRef(stars);
   const timer = useRef<number | null>(null);
 
-  const show = (m: [string, string]) => {
-    setMessage(m);
+  const show = (m: [string, string], tip: boolean) => {
+    setMessage({ text: m, tip });
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setMessage(null), 6000);
   };
 
   useEffect(() => {
     if (stars > prevStars.current) {
-      show(CHEERS[Math.floor(Math.random() * CHEERS.length)]);
+      show(CHEERS[Math.floor(Math.random() * CHEERS.length)], false);
     }
     prevStars.current = stars;
   }, [stars]);
@@ -54,13 +54,13 @@ export function FriendHelper({ emoji, stars }: FriendHelperProps) {
 
   return (
     <div className="kids-friend">
-      {message && <div className="kids-friend-bubble">{t(message[0], message[1])}</div>}
+      {message && <div className={`kids-friend-bubble ${message.tip ? 'tip' : ''}`}>{t(message.text[0], message.text[1])}</div>}
       <button
         type="button"
         className="kids-friend-btn"
         title={t('Spyrja vin um ráð', 'Ask your friend for a tip')}
         aria-label={t('Spyrja vin um ráð', 'Ask your friend for a tip')}
-        onClick={() => show(TIPS[Math.floor(Math.random() * TIPS.length)])}
+        onClick={() => show(TIPS[Math.floor(Math.random() * TIPS.length)], true)}
       >
         {emoji}
       </button>

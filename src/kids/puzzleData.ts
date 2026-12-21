@@ -326,7 +326,7 @@ export const MATE_IN_1_PUZZLES: KidsPuzzle[] = [
     fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
     hintFrom: 'h5',
     hintTo: 'f7',
-    promptIs: 'Skólamátið! Biskupinn hjálpar drottningunni að gefa mát!',
+    promptIs: 'Heimaskítsmátið! Biskupinn hjálpar drottningunni að gefa mát!',
     promptEn: 'Scholar’s Mate! Your Bishop helps the Queen deliver checkmate!',
   },
   {

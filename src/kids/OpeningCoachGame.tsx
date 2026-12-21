@@ -689,6 +689,10 @@ export function OpeningCoachGame({
     {
       done: rules.centerPawn,
       label: t('Peð í miðju borðsins', 'Center pawn'),
+      why: t(
+        'Af hverju? Miðjupeð tekur pláss og opnar leið fyrir biskupa og drottningu.',
+        'Why? A center pawn takes space and opens lines for your Bishops and Queen.',
+      ),
     },
     {
       done: rules.minorsDone,
@@ -696,18 +700,34 @@ export function OpeningCoachGame({
         `Riddarar og biskupar út á góða reiti (${rules.minorsDeveloped}/4)`,
         `Knights & Bishops on active squares (${rules.minorsDeveloped}/4)`,
       ),
+      why: t(
+        'Af hverju? Mennirnir sem sitja heima gera ekkert. Úti í miðjunni ráðast þeir á fleiri reiti.',
+        'Why? Pieces at home do nothing. In the center they attack more squares.',
+      ),
     },
     {
       done: rules.castled,
       label: t('Hrókera — kóngur í skjól!', 'Castle — King to safety!'),
+      why: t(
+        'Af hverju? Kóngurinn kemst í skjól bak við peðin og hrókurinn kemur í leikinn í sama leik.',
+        'Why? The King hides behind his pawns and the Rook joins the game in the same move.',
+      ),
     },
     {
       done: rules.rooksReady,
       label: t('Hrókar tengdir eða inn á miðjulínu', 'Rooks connected or on center file'),
+      why: t(
+        'Af hverju? Hrókar eru sterkastir á opnum línum og þegar þeir verja hvor annan.',
+        'Why? Rooks are strongest on open files and when they protect each other.',
+      ),
     },
     {
       done: rules.kingLuft,
       label: t('Gera loft fyrir kónginn', 'Make luft for your King'),
+      why: t(
+        'Af hverju? Með smá plássi á bak við peðin kemst kóngurinn undan og verður ekki mátaður á neðstu röð.',
+        'Why? With a little space behind the pawns the King can escape and cannot be mated on the back row.',
+      ),
     },
   ];
 
@@ -802,7 +822,10 @@ export function OpeningCoachGame({
                   ) : (
                     <Circle size={18} className="kids-check-icon" />
                   )}
-                  <span>{item.label}</span>
+                  <span>
+                    {item.label}
+                    <small className="kids-checklist-why">{item.why}</small>
+                  </span>
                 </li>
               ))}
             </ul>

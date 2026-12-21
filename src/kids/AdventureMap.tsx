@@ -1,13 +1,19 @@
+import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useLanguage, useText } from '../i18n';
 import {
-  ADVENTURE_ALL_OPEN,
   ADVENTURE_WORLDS,
+  ALL_ADVENTURE_NODES,
   FIGHT_KIND_META,
+  fillName,
   getEarnedGear,
   getHeroRank,
   HERO_GEAR,
+  FIGHT_STORY,
+  HROLLUR_REACTION,
+  INTRO_STORY,
   WORLD_STORY,
+  getVisibleNodes,
   getFightBot,
   getTrainingDone,
   getWorldName,
@@ -26,17 +32,28 @@ interface AdventureMapProps {
   onTrain: (node: TrainNode) => void;
   onFight: (node: FightNode) => void;
   onBack: () => void;
+  playerName: string;
+  onIntroSeen: () => void;
+  unlockAll?: boolean;
 }
 
-export function AdventureMap({ progress, avatarEmoji, onTrain, onFight, onBack }: AdventureMapProps) {
+export function AdventureMap({ progress, avatarEmoji, onTrain, onFight, onBack, playerName, onIntroSeen, unlockAll = false }: AdventureMapProps) {
   const t = useText();
   const lang = useLanguage();
+  const [introOpen, setIntroOpen] = useState(!progress.introSeen);
+  const story = (text: { isText: string; enText: string }) => fillName(lang === 'en' ? text.enText : text.isText, playerName);
+
+  const pastStories = ALL_ADVENTURE_NODES.filter((node) => node.type === 'fight' && isNodeDone(node, progress) && FIGHT_STORY[node.id]);
+
+  const closeIntro = () => {    setIntroOpen(false);
+    if (!progress.introSeen) onIntroSeen();
+  };
   const earned = getEarnedGear(progress);
   const rank = getHeroRank(progress);
 
   const renderNode = (node: AdventureNode) => {
     const done = isNodeDone(node, progress);
-    const open = isNodeOpen(node, progress);
+    const open = isNodeOpen(node, progress, unlockAll);
     const state = done ? 'done' : open ? 'open' : 'locked';
 
     if (node.type === 'train') {
@@ -79,9 +96,41 @@ export function AdventureMap({ progress, avatarEmoji, onTrain, onFight, onBack }
 
   return (
     <div className="kids-hub">
-      <button type="button" className="kids-btn kids-btn-soft" onClick={onBack}>
-        <ArrowLeft size={18} /> {t('Til baka', 'Back')}
-      </button>
+      <div className="kids-adventure-nav">
+        <button type="button" className="kids-btn kids-btn-soft" onClick={onBack}>
+          <ArrowLeft size={18} /> {t('Til baka', 'Back')}
+        </button>
+        <button type="button" className="kids-btn kids-btn-soft" onClick={() => setIntroOpen(true)}>
+          📖 {t('Sagan', 'Story')}
+        </button>
+      </div>
+      {introOpen && (
+        <div className="kids-modal-backdrop" role="dialog" aria-modal="true">
+          <div className="kids-modal-card kids-unlock-modal">
+            <div className="kids-unlock-emoji">😈</div>
+            <h2>📖 {t('Sagan af Hroll', 'The story of Dread')}</h2>
+            {INTRO_STORY.map((part) => (
+              <p key={part.isText}>{story(part)}</p>
+            ))}
+            {pastStories.map((node) => (
+              <p key={node.id} className="kids-map-story-done">
+                📖 {story(FIGHT_STORY[node.id])}
+                {HROLLUR_REACTION[node.id] && (
+                  <>
+                    <br />
+                    😈 {story(HROLLUR_REACTION[node.id])}
+                  </>
+                )}
+              </p>
+            ))}
+            <div className="kids-modal-actions">
+              <button type="button" className="kids-btn kids-btn-success kids-btn-lg" onClick={closeIntro}>
+                {t('Af stað!', 'Let’s go!')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="kids-hero">
         <h1>🗺️ {t('Ævintýrakortið', 'Adventure Map')}</h1>
         <p>
@@ -114,27 +163,23 @@ export function AdventureMap({ progress, avatarEmoji, onTrain, onFight, onBack }
         <div className="kids-victory-banner">
           🎉{' '}
           {t(
-            'Þú sigraðir Skuggakónginn og bjargaðir ríkinu! Til hamingju, Skákhetja!',
-            'You defeated the Shadow King and saved the kingdom! Congratulations, Champion!',
+            `Þú sigraðir Skuggakónginn og bjargaðir ríkinu! Til hamingju, ${playerName}, Skákhetja!`,
+            `You defeated the Shadow King and saved the kingdom! Congratulations, ${playerName}, Champion!`,
           )}
         </div>
       )}
 
-      {ADVENTURE_ALL_OPEN && (
-        <div className="kids-dev-banner">
-          🛠️ {t('Þróunarhamur: öll borð eru opin (læsist í raunverulegri útgáfu).', 'Dev mode: every level is open (locked in the real build).')}
-        </div>
-      )}
-
       {ADVENTURE_WORLDS.map((world) => {
+        const visible = getVisibleNodes(world, progress, unlockAll);
+        if (visible.length === 0) return null;
         const realm = getWorldName(world);
         return (
           <section key={world.id} className="kids-map-world">
             <h3>
               {realm.emoji} {lang === 'en' ? realm.nameEn : realm.nameIs}
             </h3>
-            <p className="kids-map-story">{lang === 'en' ? WORLD_STORY[world.id].enText : WORLD_STORY[world.id].isText}</p>
-            <div className="kids-map-path">{world.nodes.map(renderNode)}</div>
+            <p className="kids-map-story">{story(WORLD_STORY[world.id])}</p>
+            <div className="kids-map-path">{visible.map(renderNode)}</div>
           </section>
         );
       })}
